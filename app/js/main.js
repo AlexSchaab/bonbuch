@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { cameraAvailable, startCamera, stopCamera, takePhoto } from './camera.js';
+import { findDuplicate } from './duplicate.js';
 import { fromZip, toZip } from './export.js';
 import { formatBytes, formatDate, formatEuro, formatInput, vatTotal } from './format.js';
 import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sections, sha256 } from './image.js';
@@ -24,6 +25,7 @@ let receipts = [];
 let year = today().slice(0, 4);
 let current = null; // geöffneter Beleg: { receipt, image, isNew, original }, original nur direkt nach dem Scan
 let previewUrl = null;
+let twinUrl = null;
 
 function message(text) {
   $('message').textContent = text;
@@ -171,6 +173,7 @@ function openEditor(entry) {
     togglePreview(false);
   }
   showNet();
+  showTwin();
   // Frisch ausgelesene Werte leuchten nacheinander auf, fehlende bleiben markiert.
   f.classList.toggle('scanned', Boolean(isNew && r.scan));
   if (!$('editor').open) $('editor').showModal();
@@ -186,6 +189,32 @@ function showNet() {
   const gross = parseAmount(f.gross.value);
   const vat = (parseAmount(f.vat19.value) ?? 0) + (parseAmount(f.vat7.value) ?? 0);
   $('net').textContent = gross === null ? '' : `Netto: ${formatEuro(gross - vat)}`;
+}
+
+/** Warnt, wenn der neue Beleg schon gespeichert ist. Speichern bleibt möglich. */
+async function showTwin() {
+  const f = $('form');
+  const entry = current;
+  const found = entry.isNew
+    ? findDuplicate({ ...entry.receipt, merchant: f.merchant.value, date: f.date.value, gross: parseAmount(f.gross.value) }, receipts)
+    : null;
+  $('save').textContent = found ? 'Trotzdem speichern' : 'Speichern';
+  $('twin').hidden = !found;
+  if (!found) { entry.twin = null; return; }
+  const r = found.receipt;
+  $('twinTitle').textContent = found.sure ? 'Diesen Bon hast du schon gespeichert' : 'Vielleicht schon gespeichert';
+  $('twinText').textContent = `${r.merchant}, ${formatDate(r.date)}, ${formatEuro(r.gross)}.${found.sure ? ''
+    : found.other ? ' Uhrzeit oder Belegnummer sind anders, es kann ein zweiter Einkauf sein.' : ' Händler, Datum und Betrag sind gleich.'}`;
+  if (entry.twin === r.id) return;
+  entry.twin = r.id;
+  $('twinBox').hidden = true;
+  $('twinBox').open = false;
+  const image = await db.getImage(r.id);
+  if (!image || current !== entry || entry.twin !== r.id) return;
+  if (twinUrl) URL.revokeObjectURL(twinUrl);
+  twinUrl = URL.createObjectURL(image.blob);
+  $('twinImage').src = twinUrl;
+  $('twinBox').hidden = false;
 }
 
 function extractVat(rate) {
@@ -354,7 +383,7 @@ $('cameraPhoto').onclick = () => { closeCamera(); $('photo').click(); };
 $('manual').onclick = () => openEditor({ receipt: emptyReceipt(), image: null, isNew: true });
 
 $('form').onsubmit = guarded(saveEditor);
-$('form').oninput = (e) => { e.target.setCustomValidity?.(''); $('form').vat19.setCustomValidity(''); showNet(); };
+$('form').oninput = (e) => { e.target.setCustomValidity?.(''); $('form').vat19.setCustomValidity(''); showNet(); guarded(showTwin)(); };
 for (const radio of $('form').elements.type) radio.onchange = () => fillCategories(radio.value);
 $('extract19').onclick = () => extractVat(19);
 $('extract7').onclick = () => extractVat(7);

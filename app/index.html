@@ -117,6 +117,11 @@
     <form id="form">
       <h2 id="editorTitle"></h2>
       <p id="hint" role="status"></p>
+      <div id="twin" role="status" hidden>
+        <strong id="twinTitle"></strong>
+        <p id="twinText"></p>
+        <details id="twinBox"><summary>Gespeichertes Bild zeigen</summary><img id="twinImage" alt="Bild des schon gespeicherten Belegs"></details>
+      </div>
       <div id="preview">
         <button id="previewToggle" type="button" aria-expanded="false" aria-label="Belegbild ganz zeigen"><img id="previewImage" alt="Archivbild des Belegs"></button>
         <span id="previewSize"></span>
@@ -148,7 +153,7 @@
       <button id="remove" class="danger" type="button">Beleg löschen</button>
       <div class="sheetBar">
         <button id="cancel" type="button">Abbrechen</button>
-        <button class="primary" type="submit">Speichern</button>
+        <button id="save" class="primary" type="submit">Speichern</button>
       </div>
     </form>
   </dialog>

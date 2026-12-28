@@ -1,6 +1,6 @@
-const CACHE = 'buchhaltung-5';
+const CACHE = 'buchhaltung-6';
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  ...['main', 'db', 'camera', 'export', 'format', 'image', 'ocr', 'parse', 'report', 'splash', 'zip'].map((n) => `js/${n}.js`)];
+  ...['main', 'db', 'camera', 'duplicate', 'export', 'format', 'image', 'ocr', 'parse', 'report', 'splash', 'zip'].map((n) => `js/${n}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

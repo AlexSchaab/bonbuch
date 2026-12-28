@@ -29,6 +29,7 @@ Am Beleg die richtigen Werte eintragen und „Erkennung melden“ antippen. Das 
 
 - **IndexedDB** speichert Bilder direkt als Datei neben den Belegdaten, beides in einer Transaktion. `localStorage` fasst nur wenige MB Text. Das Browser-Dateisystem (OPFS) lohnt erst bei sehr großen Dateien.
 - **Texterkennung läuft auf dem großen Foto**, erst danach zählt nur noch das kleine Archivbild. Aus den kleinen Bildern liest die Texterkennung merklich schlechter. Vorher wird das Papier ausgeschnitten, quer liegende Fotos werden gedreht und lange Bons in drei Abschnitten gelesen. Passen Netto, Steuer und Betrag rechnerisch nicht zusammen, liest die App ein zweites Mal. Händler und Kategorie übernimmt sie aus früheren Belegen mit derselben Umsatzsteuer-ID.
+- **Doppelte Belege** erkennt die App am Text: Belegnummer, Uhrzeit auf die Sekunde, Datum, Betrag und Händler (`app/js/duplicate.js`). Sie warnt nur. Strichcodes liest sie nicht, Safari auf dem iPhone hat dafür keine eingeschaltete Schnittstelle, und die Nummer steht meist gedruckt darunter.
 - **Archivbild:** JPEG in Farbe, 1600 Pixel lange Kante, bei langen Bons mindestens 700 Pixel breit. Safari kann aus dem Canvas kein WebP erzeugen. Farbe kostet wenig und ist nötig, wenn sie Beweisfunktion hat (GoBD Rz. 137).
 - **Beträge** sind ganze Cent. Änderungen an gespeicherten Belegen landen in `history`.
 

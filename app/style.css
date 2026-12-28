@@ -154,6 +154,10 @@ form input, form select { width: 100%; color: var(--text); background: var(--ink
 form input:not([type=radio]), form select { font-size: 1.0625rem; }
 form .amount input { font: 700 2rem/1.2 var(--mono); letter-spacing: -.04em; min-height: 4rem; }
 form input[type=date] { appearance: none; text-align: left; }
+#twin { margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid #ffc247; border-radius: 1rem; background: #ffc2471a; }
+#twin p { margin: .25rem 0 0; }
+#twin details { margin: .5rem 0 0; }
+#twin img { display: block; width: 100%; margin-top: .5rem; border-radius: .5rem; }
 #preview { position: relative; }
 #previewToggle { display: block; width: 100%; padding: 0; border: 0; overflow: hidden; height: 9rem; min-height: 0; background: #000; }
 #previewToggle img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
