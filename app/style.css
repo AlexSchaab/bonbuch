@@ -162,6 +162,14 @@ form .amount input { font: 700 2rem/1.2 var(--mono); letter-spacing: -.04em; min
 form input[type=date] { appearance: none; text-align: left; }
 #twin { margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid #ffc247; border-radius: 1rem; background: #ffc2471a; }
 #twin p { margin: .25rem 0 0; }
+#twin button { width: 100%; margin-top: .6rem; background: var(--high); }
+#twinChanges { display: grid; gap: .25rem; margin-top: .6rem; }
+#twinChanges label { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: .75rem; padding: .5rem 0; color: var(--text); }
+#twinChanges input { width: 1.4rem; height: 1.4rem; min-height: 0; margin: .1rem 0 0; padding: 0; accent-color: #ffc247; }
+#twinChanges label > span { display: grid; overflow-wrap: anywhere; }
+#twinChanges b { font-size: .875rem; color: var(--muted); font-weight: 550; }
+#twinChanges s, #twinChanges small { color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
 #twin details { margin: .5rem 0 0; }
 #twin img { display: block; width: 100%; margin-top: .5rem; border-radius: .5rem; }
 #preview { position: relative; }

@@ -2,6 +2,8 @@
 // Belegnummer, Uhrzeit auf die Sekunde, Datum, Betrag und Händler.
 // Strichcodes der Artikel (EAN) helfen nicht: Sie stehen auf jedem Bon mit demselben Artikel.
 
+import { isBetterName, wasEdited } from './parse.js';
+
 const LABEL = /\b(?:bon|beleg|rechnungs?|quittungs?|transaktions?)[\s-]*(?:id|nr|nummer)\b\.?/i;
 
 /** Belegnummern: Ziffern hinter „Bon-ID“, „Rechnungsnummer“ und so weiter oder in den zwei Zeilen darunter. */
@@ -47,4 +49,34 @@ export function findDuplicate(receipt, receipts) {
   });
   const rank = (m) => (m.sure ? 2 : 0) + (m.other ? 0 : 1);
   return matches.sort((a, b) => rank(b) - rank(a))[0] ?? null;
+}
+
+const filled = (field, v) => (field === 'vat' ? v[19] !== null || v[7] !== null : v !== null && v !== '');
+
+/**
+ * Was der neue Scan am gespeicherten Beleg ändern würde. take: Vorschlag, den die Person noch ändern kann.
+ * edited: Felder, die sie gerade selbst eingetragen hat.
+ */
+export function compareReceipts(old, fresh, edited = []) {
+  const checked = (r) => Boolean(r.scan?.erkannt.checked) && r.scan.erkannt.gross === r.gross;
+  const better = {
+    merchant: () => isBetterName(fresh.merchant, old.merchant, fresh.text ?? ''),
+    gross: () => checked(fresh) && !checked(old),
+    vat: () => checked(fresh) && !checked(old),
+    date: () => false,
+  };
+  const fields = ['merchant', 'date', 'gross', 'vat', ...['type', 'category', 'note'].filter((f) => edited.includes(f))];
+  return fields
+    .filter((f) => filled(f, fresh[f]) && JSON.stringify(old[f]) !== JSON.stringify(fresh[f]))
+    .map((field) => {
+      const own = wasEdited(old, field);
+      return { field, own, take: edited.includes(field) || !filled(field, old[field]) || (!own && Boolean(better[field]?.())) };
+    });
+}
+
+/** Ist das neue Foto besser lesbar? */
+export function isBetterPhoto(old, fresh) {
+  const [a, b] = [old.scan, fresh.scan];
+  if (!a || !b) return false;
+  return (b.erkannt.checked && !a.erkannt.checked) || (b.erkannt.checked === a.erkannt.checked && b.sicherheit >= a.sicherheit + 5);
 }

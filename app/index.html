@@ -138,9 +138,12 @@
     <form id="form">
       <h2 id="editorTitle"></h2>
       <p id="hint" role="status"></p>
-      <div id="twin" role="status" hidden>
+      <div id="twin" role="group" aria-labelledby="twinTitle" hidden>
         <strong id="twinTitle"></strong>
         <p id="twinText"></p>
+        <div id="twinChanges"></div>
+        <p id="twinSame">Die gelesenen Werte sind gleich.</p>
+        <button id="twinOther" type="button"></button>
         <details id="twinBox"><summary>Gespeichertes Bild zeigen</summary><img id="twinImage" alt="Bild des schon gespeicherten Belegs"></details>
       </div>
       <div id="preview">

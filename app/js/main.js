@@ -1,11 +1,11 @@
 import * as db from './db.js';
 import { cameraAvailable, startCamera, stopCamera, takePhoto } from './camera.js';
-import { findDuplicate } from './duplicate.js';
+import { compareReceipts, findDuplicate, isBetterPhoto } from './duplicate.js';
 import { fromZip, toZip } from './export.js';
 import { formatBytes, formatDate, formatEuro, formatInput, vatTotal } from './format.js';
 import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sections, sha256 } from './image.js';
 import { readAgain, recognize } from './ocr.js';
-import { findKnown, mergeReadings, parseAmount, parseReceipt } from './parse.js';
+import { findKnown, mergeReadings, parseAmount, parseReceipt, wasEdited } from './parse.js';
 import { buildReport, shareReport } from './report.js';
 import { watchUpdates } from './update.js';
 import { describe } from './version.js';
@@ -177,6 +177,7 @@ function openEditor(entry) {
     $('previewSize').textContent = `Archivbild: ${formatBytes(image.blob.size)}`;
     togglePreview(false);
   }
+  entry.opened = readFields();
   showNet();
   showTwin();
   // Frisch ausgelesene Werte leuchten nacheinander auf, fehlende bleiben markiert.
@@ -196,26 +197,106 @@ function showNet() {
   $('net').textContent = gross === null ? '' : `Netto: ${formatEuro(gross - vat)}`;
 }
 
-/** Warnt, wenn der neue Beleg schon gespeichert ist. Speichern bleibt möglich. */
+const LABELS = { merchant: 'Händler', date: 'Datum', gross: 'Betrag', vat: 'MwSt', type: 'Art', category: 'Kategorie', note: 'Notiz' };
+const show = (field, v) => {
+  if (field === 'date') return v ? formatDate(v) : 'leer';
+  if (field === 'gross') return v === null ? 'leer' : formatEuro(v);
+  if (field === 'vat') return [19, 7].filter((rate) => v[rate] !== null).map((rate) => `${formatEuro(v[rate])} (${rate} %)`).join(' und ') || 'leer';
+  if (field === 'type') return v === 'income' ? 'Einnahme' : 'Ausgabe';
+  return v || 'leer';
+};
+
+function readFields() {
+  const f = $('form');
+  return {
+    type: f.elements.type.value, category: f.category.value, merchant: f.merchant.value.trim(), date: f.date.value,
+    gross: parseAmount(f.gross.value), vat: { 19: parseAmount(f.vat19.value), 7: parseAmount(f.vat7.value) }, note: f.note.value.trim(),
+  };
+}
+/** Felder, die seit dem Öffnen von Hand geändert wurden. */
+const editedNow = (entry) => Object.entries(readFields()).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(entry.opened[k])).map(([k]) => k);
+
+/** Listet auf, was sich am gespeicherten Beleg ändern würde. Jede Zeile lässt sich ab- oder anwählen. */
+function renderChanges(entry, old, fresh) {
+  const changes = compareReceipts(old, fresh, editedNow(entry));
+  const line = (field, take, ...content) => {
+    const box = el('input', { type: 'checkbox', checked: entry.choice[field] ?? take });
+    box.dataset.field = field;
+    return el('label', {}, box, el('span', {}, ...content));
+  };
+  const rows = changes.map(({ field, own, take }) => line(field, take,
+    el('b', { textContent: LABELS[field] }), el('s', { textContent: show(field, old[field]) }), el('span', { textContent: show(field, fresh[field]) }),
+    own ? el('small', { textContent: 'Den alten Wert hast du selbst eingetragen.' }) : ''));
+  if (entry.image && entry.twinImage !== undefined) {
+    rows.push(line('image', !entry.twinImage || isBetterPhoto(old, fresh), el('b', { textContent: 'Foto' }),
+      el('span', { textContent: entry.twinImage ? 'Neues Foto statt des alten verwenden' : 'Foto zum Beleg hinzufügen' })));
+  }
+  $('twinChanges').replaceChildren(...rows);
+  $('twinSame').hidden = changes.length > 0;
+  checkChoice();
+}
+const chosen = () => [...$('twinChanges').querySelectorAll(':checked')].map((box) => box.dataset.field);
+function checkChoice() {
+  const button = current.mode === 'update' ? $('save') : $('twinOther');
+  button.disabled = !chosen().length;
+}
+
+/** Übernimmt die angehakten Werte in den gespeicherten Beleg, statt einen zweiten anzulegen. */
+async function updateTwin() {
+  const { twin: old, receipt: scanned, image } = current;
+  const fresh = readFields();
+  const fields = chosen().filter((f) => f !== 'image');
+  const receipt = { ...old, ...Object.fromEntries(fields.map((f) => [f, fresh[f]])) };
+  if (receipt.gross < (receipt.vat[19] ?? 0) + (receipt.vat[7] ?? 0)) return message('Die Mehrwertsteuer ist höher als der Betrag. Bitte Auswahl prüfen.');
+  const byHand = editedNow(current);
+  receipt.edited = [...Object.keys(LABELS).filter((f) => !fields.includes(f) && wasEdited(old, f)), ...fields.filter((f) => byHand.includes(f))];
+  const newImage = chosen().includes('image');
+  if (newImage) Object.assign(receipt, { text: scanned.text, scan: scanned.scan, imageHash: scanned.imageHash });
+  const before = Object.fromEntries(fields.map((f) => [f, old[f]]));
+  if (newImage) before.imageHash = old.imageHash;
+  receipt.history = [...old.history, { changedAt: new Date().toISOString(), before }];
+  await db.saveReceipt(receipt, newImage ? { id: old.id, blob: image.blob } : null);
+  await closeSaved(receipt, 'Beleg aktualisiert.');
+}
+
+async function closeSaved(receipt, text) {
+  year = receipt.date.slice(0, 4);
+  $('editor').close();
+  showView('listView');
+  await refresh(receipt.id);
+  document.querySelector('.fresh')?.scrollIntoView({ block: 'center' });
+  message(text);
+}
+
+/** Erkennt, wenn der neue Beleg schon gespeichert ist, und bietet an, den alten zu verbessern. */
 async function showTwin() {
   const f = $('form');
   const entry = current;
-  const found = entry.isNew
-    ? findDuplicate({ ...entry.receipt, merchant: f.merchant.value, date: f.date.value, gross: parseAmount(f.gross.value) }, receipts)
-    : null;
-  $('save').textContent = found ? 'Trotzdem speichern' : 'Speichern';
+  const fresh = { ...entry.receipt, ...readFields() };
+  const found = entry.isNew ? findDuplicate(fresh, receipts) : null;
+  // Derselbe Bon: Aktualisieren ist die Hauptaktion. Sonst kann es ein zweiter Einkauf sein.
+  entry.mode = found?.sure ? 'update' : 'new';
+  $('save').textContent = !found ? 'Speichern' : found.sure ? 'Beleg aktualisieren' : 'Als neuen Beleg speichern';
+  $('save').formNoValidate = entry.mode === 'update';
+  $('save').disabled = false;
   $('twin').hidden = !found;
   if (!found) { entry.twin = null; return; }
   const r = found.receipt;
+  $('twinOther').textContent = found.sure ? 'Als eigenen Beleg speichern' : 'Vorhandenen Beleg aktualisieren';
   $('twinTitle').textContent = found.sure ? 'Diesen Bon hast du schon gespeichert' : 'Vielleicht schon gespeichert';
   $('twinText').textContent = `${r.merchant}, ${formatDate(r.date)}, ${formatEuro(r.gross)}.${found.sure ? ''
     : found.other ? ' Uhrzeit oder Belegnummer sind anders, es kann ein zweiter Einkauf sein.' : ' Händler, Datum und Betrag sind gleich.'}`;
-  if (entry.twin === r.id) return;
-  entry.twin = r.id;
+  if (entry.twin?.id !== r.id) entry.choice = {};
+  renderChanges(entry, r, fresh);
+  if (entry.twin?.id === r.id) return;
+  entry.twin = r;
   $('twinBox').hidden = true;
   $('twinBox').open = false;
   const image = await db.getImage(r.id);
-  if (!image || current !== entry || entry.twin !== r.id) return;
+  if (current !== entry || entry.twin?.id !== r.id) return;
+  entry.twinImage = Boolean(image);
+  renderChanges(entry, r, { ...entry.receipt, ...readFields() });
+  if (!image) return;
   if (twinUrl) URL.revokeObjectURL(twinUrl);
   twinUrl = URL.createObjectURL(image.blob);
   $('twinImage').src = twinUrl;
@@ -229,10 +310,10 @@ function extractVat(rate) {
   f[`vat${rate}`].value = formatInput(Math.round((gross * rate) / (100 + rate)));
   f[`vat${rate === 19 ? 7 : 19}`].value = '';
   showNet();
+  guarded(showTwin)();
 }
 
-async function saveEditor(event) {
-  event.preventDefault();
+async function saveEditor() {
   const f = $('form');
   const amount = (name) => {
     const value = f[name].value.trim() ? parseAmount(f[name].value) : null;
@@ -244,12 +325,10 @@ async function saveEditor(event) {
   if (!f.reportValidity()) return;
 
   const old = current.receipt;
-  const fields = {
-    type: f.elements.type.value, category: f.category.value, merchant: f.merchant.value.trim(),
-    date: f.date.value, gross, vat: { 19: vat19, 7: vat7 }, note: f.note.value.trim(),
-  };
+  const fields = readFields();
   const now = new Date().toISOString();
-  const receipt = { ...old, ...fields };
+  const byHand = editedNow(current);
+  const receipt = { ...old, ...fields, edited: Object.keys(LABELS).filter((k) => wasEdited(old, k) || byHand.includes(k)) };
   if (current.isNew) receipt.createdAt = now;
   else {
     // Frühere Werte bleiben erhalten, damit Änderungen nachvollziehbar sind.
@@ -258,12 +337,7 @@ async function saveEditor(event) {
   }
   await db.saveReceipt(receipt, current.isNew ? current.image : null);
   if (current.isNew) navigator.storage?.persist?.().then(renderStorage);
-  year = receipt.date.slice(0, 4);
-  $('editor').close();
-  showView('listView');
-  await refresh(receipt.id);
-  document.querySelector('.fresh')?.scrollIntoView({ block: 'center' });
-  message('Gespeichert.');
+  await closeSaved(receipt, 'Gespeichert.');
 }
 
 const emptyReceipt = () => ({
@@ -334,7 +408,7 @@ async function processImage(bitmap) {
         foto: [bitmap.width, bitmap.height], ausschnitt: [box.x, box.y, box.width, box.height].map(Math.round),
         sicherheit: Math.round(result.confidence), drehung: result.turn, erkannt: found,
       };
-      Object.assign(receipt, { merchant: found.merchant, gross: found.gross, vat: found.vat, date: found.date }, findKnown(receipt.text, receipts));
+      Object.assign(receipt, { merchant: found.merchant, gross: found.gross, vat: found.vat, date: found.date }, findKnown(receipt.text, receipts, found.merchant));
       const missing = [!found.date && 'Datum', found.gross === null && 'Betrag'].filter(Boolean);
       if (missing.length) hint = `Nicht erkannt: ${missing.join(' und ')}. Bitte ergänzen.`;
       else if (result.confidence < 60) hint = 'Der Text war schwer lesbar. Bitte alle Werte prüfen oder näher und gerade neu fotografieren.';
@@ -387,8 +461,14 @@ $('pick').onclick = () => $('file').click();
 $('cameraPhoto').onclick = () => { closeCamera(); $('photo').click(); };
 $('manual').onclick = () => openEditor({ receipt: emptyReceipt(), image: null, isNew: true });
 
-$('form').onsubmit = guarded(saveEditor);
-$('form').oninput = (e) => { e.target.setCustomValidity?.(''); $('form').vat19.setCustomValidity(''); showNet(); guarded(showTwin)(); };
+const submit = guarded(() => (current.mode === 'update' ? updateTwin() : saveEditor()));
+$('form').onsubmit = (e) => { e.preventDefault(); submit(); };
+$('twinOther').onclick = guarded(() => (current.mode === 'update' ? saveEditor() : updateTwin()));
+$('twinChanges').onchange = (e) => { current.choice[e.target.dataset.field] = e.target.checked; checkChoice(); };
+$('form').oninput = (e) => {
+  if ($('twinChanges').contains(e.target)) return;
+  e.target.setCustomValidity?.(''); $('form').vat19.setCustomValidity(''); showNet(); guarded(showTwin)();
+};
 for (const radio of $('form').elements.type) radio.onchange = () => fillCategories(radio.value);
 $('extract19').onclick = () => extractVat(19);
 $('extract7').onclick = () => extractVat(7);

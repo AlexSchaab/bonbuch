@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findDuplicate, findNumbers } from '../app/js/duplicate.js';
+import { compareReceipts, findDuplicate, findNumbers, isBetterPhoto } from '../app/js/duplicate.js';
 
 const make = (id, text = '', more = {}) => ({ id, merchant: 'ABU Baumarkt GmbH', date: '2026-05-12', gross: 11900, text, ...more });
 const BON = 'L\n| Bon-ID\nL 12345678901234567890\nABU Baumarkt GmbH\n4006381333931 Farbe 119,00\n12.05.2026 15:09:38\nÖffnungszeit 08:00';
@@ -24,3 +24,25 @@ test('anderer Händler, anderer Betrag oder leer ist kein Treffer', () => {
   assert.equal(find(make('b', '', { merchant: '', gross: null, date: null })), null);
 });
 test('der Beleg selbst ist kein Treffer', () => assert.equal(findDuplicate(saved, [saved]), null));
+
+const scan = (gross, checked, sicherheit = 70) => ({ sicherheit, erkannt: { gross, checked } });
+const TEXT = 'ABU Baumarkt GmbH\nJetzt die ABU App laden\nIhr ABU Markt';
+const misread = make('a', '', { merchant: 'FL Baumarkt GmbH', vat: { 19: null, 7: null }, history: [], scan: scan(11900, false) });
+const fresh = make('b', TEXT, { vat: { 19: 1900, 7: null }, scan: scan(11900, true) });
+const picks = (old, neu, edited) => Object.fromEntries(compareReceipts(old, neu, edited).map((c) => [c.field, c.take]));
+
+test('bessere Werte sind vorausgewählt', () => assert.deepEqual(picks(misread, fresh), { merchant: true, vat: true }));
+test('selbst eingetragene Werte bleiben, auch bei älteren Belegen ohne edited', () => {
+  assert.deepEqual(picks({ ...misread, edited: ['merchant'] }, fresh), { merchant: false, vat: true });
+  assert.deepEqual(picks({ ...misread, history: [{ before: { merchant: 'X' } }] }, fresh), { merchant: false, vat: true });
+});
+test('was die Person jetzt einträgt, wird übernommen', () => assert.deepEqual(picks({ ...misread, edited: ['merchant'] }, { ...fresh, note: 'Farbe' }, ['merchant', 'note']), { merchant: true, vat: true, note: true }));
+test('schlechterer Scan verbessert nichts, leere Werte ersetzen nie', () => {
+  assert.deepEqual(picks({ ...fresh, history: [] }, { ...misread, text: TEXT, gross: 1190, date: '2026-05-13' }), { merchant: false, date: false, gross: false });
+  assert.deepEqual(picks(misread, { ...fresh, merchant: '', gross: null, vat: { 19: null, 7: null } }), {});
+});
+test('besseres Foto', () => {
+  assert.equal(isBetterPhoto(misread, fresh), true);
+  assert.equal(isBetterPhoto(fresh, misread), false);
+  assert.equal(isBetterPhoto(fresh, { ...fresh, scan: scan(11900, true, 72) }), false);
+});

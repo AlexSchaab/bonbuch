@@ -153,6 +153,18 @@ function repairMerchant(name, brand) {
   return clean;
 }
 
+/** Hat die Person dieses Feld selbst eingetragen? Ältere Belege kennen edited noch nicht. */
+export const wasEdited = (receipt, field) => (receipt.edited ?? (receipt.history ?? []).flatMap((h) => Object.keys(h.before))).includes(field);
+
+/** Der bessere Name ist der, dessen erstes Wort öfter auf dem Bon steht: „OBI“ mehrmals, das verlesene „FL“ nie. */
+export function isBetterName(name, other, text) {
+  const count = (s) => {
+    const word = /[\p{L}\d]{2,}/u.exec(s)?.[0];
+    return word ? (text.match(new RegExp(`(?<![\\p{L}\\d])${word}(?![\\p{L}\\d])`, 'giu')) ?? []).length : -1;
+  };
+  return count(name) > count(other);
+}
+
 /** Gültige Umsatzsteuer-IDs im Text. Die Prüfziffer (ISO 7064) schließt Lesefehler aus. */
 export function findVatIds(text) {
   return [...new Set([...text.matchAll(/\bDE\s?((?:\d\s?){9})(?!\d)/g)].map((m) => m[1].replace(/\s/g, '')).filter((id) => {
@@ -168,8 +180,10 @@ export function findVatIds(text) {
 /**
  * Lernt aus gespeicherten Belegen: gleiche Umsatzsteuer-ID heißt gleicher Händler.
  * Der Name muss zusätzlich zum Text passen, weil auf Rechnungen auch die eigene ID stehen kann.
+ * read ist der frisch gelesene Name. Den ersetzt nur ein Name, den die Person selbst eingetragen hat
+ * oder der besser zum Text passt. Sonst würde ein alter Lesefehler an jeden neuen Beleg vererbt.
  */
-export function findKnown(text, receipts) {
+export function findKnown(text, receipts, read = '') {
   const ids = findVatIds(text);
   if (!ids.length) return null;
   const lower = text.toLowerCase();
@@ -181,7 +195,10 @@ export function findKnown(text, receipts) {
       return word && lower.includes(word);
     })
     .sort((a, b) => changed(b).localeCompare(changed(a)))[0];
-  return match ? { merchant: match.merchant, category: match.category, type: match.type } : null;
+  if (!match) return null;
+  const known = { category: match.category, type: match.type };
+  if (!read || wasEdited(match, 'merchant') || isBetterName(match.merchant, read, text)) known.merchant = match.merchant;
+  return known;
 }
 
 export function parseReceipt(text, today = new Date().toISOString().slice(0, 10)) {
