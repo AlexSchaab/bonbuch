@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Verbindungen nur zur eigenen Adresse: Belege können nicht an fremde Server gehen. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Bonbuch</title>
+  <meta name="theme-color" content="#14151a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- Nicht black-translucent: Damit endet die installierte App auf dem iPhone zu weit oben (WebKit-Fehler 313800). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="stylesheet" href="style.css">
+  <script src="js/splash.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <!-- Strichcode nach Code 39, liest sich als BONBUCH -->
+  <div id="splash" aria-hidden="true">
+    <div class="code"><svg viewBox="0 0 143 40" preserveAspectRatio="none"><path d="M0 0h1v40h-1zM4 0h1v40h-1zM6 0h3v40h-3zM10 0h3v40h-3zM14 0h1v40h-1zM16 0h1v40h-1zM18 0h3v40h-3zM22 0h1v40h-1zM26 0h1v40h-1zM28 0h3v40h-3zM32 0h3v40h-3zM36 0h1v40h-1zM38 0h3v40h-3zM42 0h1v40h-1zM46 0h1v40h-1zM48 0h1v40h-1zM50 0h1v40h-1zM52 0h3v40h-3zM56 0h1v40h-1zM60 0h3v40h-3zM64 0h1v40h-1zM66 0h3v40h-3zM70 0h1v40h-1zM74 0h1v40h-1zM76 0h3v40h-3zM80 0h3v40h-3zM86 0h1v40h-1zM88 0h1v40h-1zM90 0h1v40h-1zM92 0h3v40h-3zM96 0h3v40h-3zM100 0h3v40h-3zM104 0h1v40h-1zM108 0h1v40h-1zM110 0h1v40h-1zM112 0h3v40h-3zM116 0h1v40h-1zM118 0h1v40h-1zM122 0h3v40h-3zM126 0h1v40h-1zM128 0h1v40h-1zM132 0h1v40h-1zM134 0h3v40h-3zM138 0h3v40h-3zM142 0h1v40h-1z"/></svg><i class="laser"></i></div>
+    <p class="wordmark">Bonbuch</p>
+  </div>
+
+  <header>
+    <h1 class="wordmark">Bonbuch</h1>
+    <span id="versionShort"></span>
+    <select id="year" aria-label="Jahr"></select>
+  </header>
+
+  <main>
+    <section id="listView">
+      <div class="panel" id="install" hidden>
+        <h3>Bonbuch als App installieren</h3>
+        <p id="installText"></p>
+        <p id="installData" hidden>Die App auf dem Home-Bildschirm hat einen eigenen Speicher. Sichere deine Belege vorher unter „Daten“ und lies die Sicherung danach dort ein.</p>
+        <div class="installBar">
+          <button id="installLater" type="button">Später</button>
+          <button id="installNow" class="primary" type="button" hidden>Installieren</button>
+        </div>
+      </div>
+      <div class="printer">
+        <div class="paper">
+          <p class="paperTitle"><span>Überschuss</span> <span id="heroYear"></span></p>
+          <p id="heroSurplus" class="big"></p>
+          <div id="ratio" class="ratio" aria-hidden="true"><i></i><i></i></div>
+          <dl>
+            <div class="income"><dt>Einnahmen</dt><dd id="heroIncome"></dd></div>
+            <div class="expense"><dt>Ausgaben</dt><dd id="heroExpense"></dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="quick">
+        <button id="pick" type="button">Bild wählen</button>
+        <button id="manual" type="button">Von Hand eintragen</button>
+      </div>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden aria-label="Foto aufnehmen">
+      <input id="file" type="file" accept="image/*" hidden aria-label="Bild wählen">
+      <p id="empty">Noch keine Belege in diesem Jahr. Tippe unten rechts auf den Scanner und halte die Kamera auf deinen ersten Bon.</p>
+      <div id="receipts"></div>
+    </section>
+
+    <section id="summaryView" hidden>
+      <h2 class="viewTitle">Übersicht</h2>
+      <dl class="totals">
+        <div><dt>Einnahmen</dt><dd id="income"></dd></div>
+        <div><dt>davon MwSt</dt><dd id="vatIn"></dd></div>
+        <div><dt>Ausgaben</dt><dd id="expense"></dd></div>
+        <div><dt>davon MwSt</dt><dd id="vatOut"></dd></div>
+        <div class="result"><dt>Überschuss</dt><dd id="surplus"></dd></div>
+      </dl>
+      <p class="small">Alle Summen sind Bruttobeträge.</p>
+      <div id="categories"></div>
+      <button id="exportYear" class="primary wide" type="button">Jahr für Steuerberater exportieren</button>
+      <p class="small">ZIP mit Tabelle für Excel und allen Belegbildern des Jahres.</p>
+    </section>
+
+    <section id="dataView" hidden>
+      <h2 class="viewTitle">Daten</h2>
+      <div class="panel">
+        <h3>Sicherung</h3>
+        <p id="persisted"></p>
+        <button id="backup" class="primary wide" type="button">Alles sichern</button>
+        <button id="restorePick" class="wide" type="button">Sicherung einlesen</button>
+        <input id="restore" type="file" accept=".zip,application/zip" hidden aria-label="Sicherung einlesen">
+      </div>
+      <div class="panel">
+        <h3>Speicher</h3>
+        <p id="usage"></p>
+        <label>Größe neuer Belegbilder <select id="quality"></select></label>
+      </div>
+      <div class="panel" id="share">
+        <h3>App teilen</h3>
+        <!-- QR-Code für https://alexschaab.github.io/bonbuch/, fest eingebaut statt über einen Dienst erzeugt -->
+        <svg id="qr" viewBox="0 0 37 37" role="img" aria-label="QR-Code zu alexschaab.github.io/bonbuch" shape-rendering="crispEdges"><path d="M4 4h7v1h-7zM12 4h1v1h-1zM17 4h1v1h-1zM21 4h4v1h-4zM26 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM17 5h1v1h-1zM21 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM14 6h2v1h-2zM17 6h2v1h-2zM20 6h1v1h-1zM23 6h2v1h-2zM26 6h1v1h-1zM28 6h3v1h-3zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h2v1h-2zM21 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h3v1h-3zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM15 8h1v1h-1zM17 8h7v1h-7zM26 8h1v1h-1zM28 8h3v1h-3zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM15 9h2v1h-2zM18 9h1v1h-1zM22 9h3v1h-3zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h7v1h-7zM12 11h1v1h-1zM15 11h5v1h-5zM21 11h2v1h-2zM24 11h1v1h-1zM4 12h1v1h-1zM6 12h2v1h-2zM9 12h3v1h-3zM13 12h2v1h-2zM17 12h2v1h-2zM20 12h3v1h-3zM26 12h1v1h-1zM29 12h1v1h-1zM31 12h2v1h-2zM4 13h2v1h-2zM9 13h1v1h-1zM11 13h1v1h-1zM16 13h1v1h-1zM20 13h1v1h-1zM22 13h3v1h-3zM26 13h3v1h-3zM32 13h1v1h-1zM5 14h2v1h-2zM8 14h1v1h-1zM10 14h3v1h-3zM18 14h1v1h-1zM20 14h1v1h-1zM27 14h1v1h-1zM30 14h2v1h-2zM5 15h1v1h-1zM7 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM17 15h2v1h-2zM24 15h2v1h-2zM28 15h1v1h-1zM32 15h1v1h-1zM6 16h3v1h-3zM10 16h1v1h-1zM16 16h1v1h-1zM19 16h4v1h-4zM27 16h1v1h-1zM29 16h2v1h-2zM4 17h1v1h-1zM6 17h3v1h-3zM12 17h3v1h-3zM16 17h2v1h-2zM19 17h2v1h-2zM23 17h1v1h-1zM26 17h1v1h-1zM30 17h3v1h-3zM5 18h2v1h-2zM10 18h1v1h-1zM12 18h2v1h-2zM15 18h2v1h-2zM18 18h1v1h-1zM20 18h4v1h-4zM26 18h2v1h-2zM30 18h3v1h-3zM4 19h1v1h-1zM7 19h3v1h-3zM12 19h3v1h-3zM16 19h2v1h-2zM22 19h3v1h-3zM26 19h3v1h-3zM31 19h1v1h-1zM4 20h2v1h-2zM7 20h5v1h-5zM22 20h4v1h-4zM27 20h3v1h-3zM31 20h1v1h-1zM7 21h1v1h-1zM11 21h2v1h-2zM15 21h3v1h-3zM19 21h1v1h-1zM21 21h1v1h-1zM27 21h1v1h-1zM29 21h3v1h-3zM4 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM15 22h1v1h-1zM19 22h1v1h-1zM22 22h1v1h-1zM25 22h2v1h-2zM28 22h1v1h-1zM30 22h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM13 23h1v1h-1zM16 23h1v1h-1zM19 23h6v1h-6zM28 23h1v1h-1zM30 23h1v1h-1zM5 24h1v1h-1zM7 24h1v1h-1zM10 24h1v1h-1zM13 24h3v1h-3zM17 24h1v1h-1zM19 24h12v1h-12zM12 25h1v1h-1zM14 25h5v1h-5zM20 25h3v1h-3zM24 25h1v1h-1zM28 25h5v1h-5zM4 26h7v1h-7zM12 26h2v1h-2zM15 26h1v1h-1zM17 26h1v1h-1zM20 26h1v1h-1zM22 26h3v1h-3zM26 26h1v1h-1zM28 26h2v1h-2zM31 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h1v1h-1zM19 27h1v1h-1zM22 27h1v1h-1zM24 27h1v1h-1zM28 27h2v1h-2zM31 27h2v1h-2zM4 28h1v1h-1zM6 28h3v1h-3zM10 28h1v1h-1zM13 28h4v1h-4zM18 28h1v1h-1zM21 28h2v1h-2zM24 28h5v1h-5zM30 28h1v1h-1zM4 29h1v1h-1zM6 29h3v1h-3zM10 29h1v1h-1zM12 29h2v1h-2zM15 29h2v1h-2zM18 29h3v1h-3zM23 29h3v1h-3zM27 29h3v1h-3zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h3v1h-3zM10 30h1v1h-1zM12 30h1v1h-1zM15 30h1v1h-1zM18 30h1v1h-1zM20 30h4v1h-4zM27 30h1v1h-1zM30 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM13 31h1v1h-1zM16 31h2v1h-2zM24 31h2v1h-2zM27 31h3v1h-3zM31 31h1v1h-1zM4 32h7v1h-7zM12 32h1v1h-1zM14 32h3v1h-3zM18 32h1v1h-1zM22 32h4v1h-4zM27 32h1v1h-1zM31 32h1v1h-1z"/></svg>
+        <p>Mit der Kamera eines anderen Handys scannen, Seite öffnen und der Anleitung folgen. Deine Belege werden dabei nicht geteilt.</p>
+        <button id="shareLink" class="wide" type="button">Link senden</button>
+      </div>
+      <div class="panel" id="about">
+        <h3 id="version"></h3>
+        <p id="versionDate"></p>
+        <p id="screenInfo" class="small"></p>
+      </div>
+    </section>
+  </main>
+
+  <div class="dock">
+    <nav>
+      <button type="button" data-view="listView" aria-current="page">Belege</button>
+      <button type="button" data-view="summaryView">Übersicht</button>
+      <button type="button" data-view="dataView">Daten</button>
+    </nav>
+    <button id="scan" type="button" aria-label="Beleg scannen">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 11V7a2 2 0 0 1 2-2h4M21 5h4a2 2 0 0 1 2 2v4M27 21v4a2 2 0 0 1-2 2h-4M11 27H7a2 2 0 0 1-2-2v-4"/><path class="beam" d="M4 16h24"/></svg>
+    </button>
+  </div>
+
+  <dialog id="camera" aria-label="Kamera">
+    <video id="video" playsinline muted></video>
+    <p class="cameraHint">Bon ganz ins Bild, möglichst gerade</p>
+    <div class="cameraBar">
+      <button id="cameraClose" type="button">Abbrechen</button>
+      <button id="shutter" type="button" aria-label="Aufnehmen"></button>
+      <button id="cameraPhoto" type="button">Foto-App</button>
+    </div>
+  </dialog>
+
+  <dialog id="busy" aria-labelledby="busyText">
+    <div class="stage">
+      <canvas id="scanImage"></canvas>
+      <svg id="scanOutline" preserveAspectRatio="none" aria-hidden="true"><polygon/></svg>
+      <i class="laser"></i>
+    </div>
+    <p id="busyText" role="status"></p>
+    <progress id="progress" max="1" aria-label="Fortschritt"></progress>
+  </dialog>
+
+  <dialog id="editor" aria-labelledby="editorTitle">
+    <form id="form">
+      <h2 id="editorTitle"></h2>
+      <p id="hint" role="status"></p>
+      <div id="twin" role="group" aria-labelledby="twinTitle" hidden>
+        <strong id="twinTitle"></strong>
+        <p id="twinText"></p>
+        <div id="twinChanges"></div>
+        <p id="twinSame">Die gelesenen Werte sind gleich.</p>
+        <button id="twinOther" type="button"></button>
+        <details id="twinBox"><summary>Gespeichertes Bild zeigen</summary><img id="twinImage" alt="Bild des schon gespeicherten Belegs"></details>
+      </div>
+      <div id="preview">
+        <button id="previewToggle" type="button" aria-expanded="false" aria-label="Belegbild ganz zeigen"><img id="previewImage" alt="Archivbild des Belegs"></button>
+        <span id="previewSize"></span>
+      </div>
+      <fieldset class="segment">
+        <legend class="hiddenLabel">Art</legend>
+        <label><input type="radio" name="type" value="expense"><span>Ausgabe</span></label>
+        <label><input type="radio" name="type" value="income"><span>Einnahme</span></label>
+      </fieldset>
+      <label class="amount">Betrag brutto in € <input name="gross" inputmode="decimal" required autocomplete="off" placeholder="0,00"></label>
+      <label>Händler oder Kunde <input name="merchant" required maxlength="80" autocomplete="off"></label>
+      <label>Zahlungsdatum <input name="date" type="date" required></label>
+      <div id="dateAsk" class="ask" hidden>
+        <p id="dateAskText"></p>
+        <div id="dateChoice" class="choice"></div>
+      </div>
+      <p id="paidAsk" class="ask" hidden></p>
+      <fieldset id="recurringAsk" class="ask" hidden>
+        <legend id="recurringText"></legend>
+        <div class="segment">
+          <label><input type="radio" name="recurring" value="no" checked><span>Nein</span></label>
+          <label><input type="radio" name="recurring" value="yes"><span>Ja</span></label>
+        </div>
+        <p class="small">Miete oder Versicherung zum Beispiel zählen für das Jahr, für das sie sind, wenn sie auch zwischen dem 22.12. und 10.1. fällig waren. Alles andere zählt am Tag der Zahlung.</p>
+      </fieldset>
+      <p id="yearLine" role="status"></p>
+      <div class="pair">
+        <label>MwSt 19 % <input name="vat19" inputmode="decimal" autocomplete="off"></label>
+        <button id="extract19" type="button">Berechnen</button>
+        <label>MwSt 7 % <input name="vat7" inputmode="decimal" autocomplete="off"></label>
+        <button id="extract7" type="button">Berechnen</button>
+      </div>
+      <p id="net" class="small"></p>
+      <label>Kategorie <select id="category" name="category"></select></label>
+      <label>Notiz <input name="note" maxlength="200" autocomplete="off"></label>
+      <details><summary>Erkannter Text</summary><pre id="ocrText"></pre></details>
+      <details id="reportBox">
+        <summary>Erkennung falsch? Melden</summary>
+        <p class="small">Trag oben zuerst die richtigen Werte ein. Geteilt werden das Foto, der erkannte Text und deine Werte. Schick beides nur in deinen privaten Projekt-Chat.</p>
+        <label>Was war falsch? <input id="reportNote" maxlength="500" autocomplete="off"></label>
+        <button id="report" type="button">Erkennung melden</button>
+      </details>
+      <button id="remove" class="danger" type="button">Beleg löschen</button>
+      <div class="sheetBar">
+        <button id="cancel" type="button">Abbrechen</button>
+        <button id="save" class="primary" type="submit">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="message" popover="manual" role="status"></div>
+</body>
+</html>
