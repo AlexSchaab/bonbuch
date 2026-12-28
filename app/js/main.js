@@ -40,48 +40,87 @@ const guarded = (fn) => async (...args) => {
 
 // ---------- Liste, Übersicht, Speicher ----------
 
-async function refresh() {
+async function refresh(freshId) {
   receipts = (await db.allReceipts()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const years = [...new Set([today().slice(0, 4), year, ...receipts.map((r) => r.date.slice(0, 4))])].sort().reverse();
   $('year').replaceChildren(...years.map((y) => el('option', { value: y, textContent: y, selected: y === year })));
   const shown = receipts.filter((r) => r.date.startsWith(year));
-  renderList(shown);
+  renderList(shown, freshId);
   renderSummary(shown);
   await renderStorage();
 }
 
-function renderList(shown) {
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Zählt einen Betrag sichtbar hoch. Der Endwert steht auch dann, wenn der Browser keine Bilder zeichnet. */
+function countTo(node, cents) {
+  const from = node.cents ?? 0;
+  node.cents = cents;
+  clearTimeout(node.timer);
+  const finish = () => { node.textContent = formatEuro(cents); };
+  if (from === cents || calm.matches) return finish();
+  const start = performance.now();
+  const step = (now) => {
+    if (node.cents !== cents) return;
+    const t = Math.min(1, (now - start) / 700);
+    if (t < 1) {
+      node.textContent = formatEuro(Math.round(from + (cents - from) * (1 - (1 - t) ** 4)));
+      requestAnimationFrame(step);
+    } else finish();
+  };
+  requestAnimationFrame(step);
+  node.timer = setTimeout(finish, 800);
+}
+
+const sum = (list, f = (r) => r.gross) => list.reduce((s, r) => s + f(r), 0);
+const groupBy = (list, key) => list.reduce((m, r) => m.set(key(r), [...(m.get(key(r)) ?? []), r]), new Map());
+const monthName = (iso) => new Date(`${iso.slice(0, 7)}-01T12:00`).toLocaleDateString('de-DE', { month: 'long' });
+
+function renderList(shown, freshId) {
   $('empty').hidden = shown.length > 0;
-  $('receipts').replaceChildren(...shown.map((r) => {
-    const button = el('button', { type: 'button', className: 'row' },
-      el('span', { className: 'who', textContent: r.merchant || 'Ohne Namen' }),
-      el('span', { className: `sum ${r.type}`, textContent: formatEuro(r.type === 'income' ? r.gross : -r.gross) }),
-      el('span', { className: 'meta', textContent: `${formatDate(r.date)} · ${r.category}` }));
-    button.onclick = guarded(async () => openEditor({ receipt: r, image: await db.getImage(r.id), isNew: false }));
-    return el('li', {}, button);
-  }));
+  $('receipts').replaceChildren(...[...groupBy(shown, (r) => r.date.slice(0, 7))].map(([, list]) => el('section', {},
+    el('h2', { textContent: monthName(list[0].date) }),
+    el('ul', {}, ...list.map((r) => {
+      const button = el('button', { type: 'button', className: r.id === freshId ? 'row fresh' : 'row' },
+        el('span', { className: 'day', textContent: r.date.slice(8) }),
+        el('span', { className: 'who', textContent: r.merchant || 'Ohne Namen' }),
+        el('span', { className: `sum ${r.type}`, textContent: `${r.type === 'income' ? '+' : '−'}${formatEuro(r.gross)}` }),
+        el('span', { className: 'meta', textContent: r.category }));
+      button.onclick = guarded(async () => openEditor({ receipt: r, image: await db.getImage(r.id), isNew: false }));
+      return el('li', {}, button);
+    })))));
 }
 
 function renderSummary(shown) {
-  const sum = (list, f = (r) => r.gross) => list.reduce((s, r) => s + f(r), 0);
   const income = shown.filter((r) => r.type === 'income');
   const expense = shown.filter((r) => r.type === 'expense');
-  $('income').textContent = formatEuro(sum(income));
-  $('expense').textContent = formatEuro(sum(expense));
-  $('surplus').textContent = formatEuro(sum(income) - sum(expense));
+  const [inTotal, outTotal] = [sum(income), sum(expense)];
+  $('heroYear').textContent = year;
+  countTo($('heroSurplus'), inTotal - outTotal);
+  $('heroIncome').textContent = formatEuro(inTotal);
+  $('heroExpense').textContent = formatEuro(outTotal);
+  $('ratio').hidden = !(inTotal + outTotal);
+  $('ratio').children[0].style.flexGrow = inTotal;
+  $('ratio').children[1].style.flexGrow = outTotal;
+  $('income').textContent = formatEuro(inTotal);
+  $('expense').textContent = formatEuro(outTotal);
+  $('surplus').textContent = formatEuro(inTotal - outTotal);
   $('vatIn').textContent = formatEuro(sum(income, vatTotal));
   $('vatOut').textContent = formatEuro(sum(expense, vatTotal));
-  const groups = Map.groupBy ? Map.groupBy(shown, (r) => `${r.type}|${r.category}`) : shown.reduce((m, r) => {
-    const k = `${r.type}|${r.category}`;
-    return m.set(k, [...(m.get(k) ?? []), r]);
-  }, new Map());
-  $('categories').replaceChildren(...[...groups].map(([key, list]) => ({ key, list, total: sum(list) }))
-    .sort((a, b) => b.key.localeCompare(a.key) * (a.key.split('|')[0] === b.key.split('|')[0] ? 0 : 1) || b.total - a.total)
-    .map(({ key, list, total }) => el('tr', {},
-      el('td', { textContent: key.split('|')[1] }),
-      el('td', { textContent: key.startsWith('income') ? 'Einnahme' : 'Ausgabe' }),
-      el('td', { textContent: String(list.length) }),
-      el('td', { textContent: formatEuro(total) }))));
+
+  const part = (title, type, list) => {
+    if (!list.length) return [];
+    const groups = [...groupBy(list, (r) => r.category)].map(([name, l]) => ({ name, n: l.length, total: sum(l) })).sort((a, b) => b.total - a.total);
+    return [el('table', { className: type },
+      el('caption', { textContent: title }),
+      el('thead', {}, el('tr', {}, ...['Kategorie', 'Belege', 'Summe'].map((t) => el('th', { scope: 'col', textContent: t })))),
+      el('tbody', {}, ...groups.map((g) => {
+        const bar = el('i', {});
+        bar.style.setProperty('--share', groups[0].total ? g.total / groups[0].total : 0);
+        return el('tr', {}, el('td', {}, g.name, bar), el('td', { textContent: String(g.n) }), el('td', { textContent: formatEuro(g.total) }));
+      })))];
+  };
+  $('categories').replaceChildren(...part('Ausgaben nach Kategorie', 'expense', expense), ...part('Einnahmen nach Kategorie', 'income', income));
 }
 
 async function renderStorage() {
@@ -129,9 +168,17 @@ function openEditor(entry) {
   if (image) {
     $('previewImage').src = previewUrl;
     $('previewSize').textContent = `Archivbild: ${formatBytes(image.blob.size)}`;
+    togglePreview(false);
   }
   showNet();
+  // Frisch ausgelesene Werte leuchten nacheinander auf, fehlende bleiben markiert.
+  f.classList.toggle('scanned', Boolean(isNew && r.scan));
   if (!$('editor').open) $('editor').showModal();
+  $('editor').scrollTop = 0;
+}
+
+function togglePreview(open = $('previewToggle').getAttribute('aria-expanded') !== 'true') {
+  $('previewToggle').setAttribute('aria-expanded', open);
 }
 
 function showNet() {
@@ -179,7 +226,9 @@ async function saveEditor(event) {
   if (current.isNew) navigator.storage?.persist?.().then(renderStorage);
   year = receipt.date.slice(0, 4);
   $('editor').close();
-  await refresh();
+  showView('listView');
+  await refresh(receipt.id);
+  document.querySelector('.fresh')?.scrollIntoView({ block: 'center' });
   message('Gespeichert.');
 }
 
@@ -190,19 +239,52 @@ const emptyReceipt = () => ({
 
 // ---------- Scannen ----------
 
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** Zeigt das Foto, bevor gerechnet wird, damit sofort etwas zu sehen ist. */
+function showScan(bitmap) {
+  const canvas = $('scanImage');
+  const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  $('scanOutline').setAttribute('viewBox', `0 0 ${bitmap.width} ${bitmap.height}`);
+  $('scanOutline').firstElementChild.setAttribute('points', '');
+  setProgress(0);
+}
+
+/** Der Laser steht dort, wo die Texterkennung gerade liest. */
+function setProgress(p) {
+  $('progress').value = p;
+  $('busy').style.setProperty('--p', p);
+}
+
+function outlinePaper({ spans }) {
+  if (!spans) return;
+  const some = spans.filter((_, i) => i % 6 === 0 || i === spans.length - 1);
+  const points = [...some.map(([y, from]) => [from, y]), ...some.map(([y, , to]) => [to, y]).reverse()];
+  $('scanOutline').firstElementChild.setAttribute('points', points.map((p) => p.map(Math.round).join()).join(' '));
+}
+
 async function processImage(bitmap) {
+  showScan(bitmap);
+  $('busyText').textContent = 'Suche den Bon';
   $('busy').showModal();
   try {
-    $('busyText').textContent = 'Bild wird verkleinert';
-    $('progress').removeAttribute('value');
+    await pause(60);
     const box = findPaper(bitmap);
+    outlinePaper(box);
+    await pause(60);
     const original = await fullImage(bitmap);
     const receipt = emptyReceipt();
     let hint = '';
     let turn = 0;
     try {
-      $('busyText').textContent = 'Text wird erkannt';
-      const result = await recognize((turn) => ocrImage(bitmap, box, turn), (p) => { $('progress').value = p; });
+      $('busyText').textContent = 'Lese den Text';
+      const result = await recognize((turn) => ocrImage(bitmap, box, turn), (p, turn) => {
+        if (turn) $('busyText').textContent = 'Schwer lesbar, ich drehe das Foto';
+        setProgress(p);
+      });
       receipt.text = result.text;
       if (result.confidence >= 60) turn = result.turn;
       const found = parseReceipt(receipt.text, today());
@@ -322,12 +404,18 @@ $('quality').replaceChildren(...Object.entries(QUALITIES).map(([k, q]) => el('op
 $('quality').value = localStorage.getItem('quality') ?? 'standard';
 $('quality').onchange = () => localStorage.setItem('quality', $('quality').value);
 
-for (const tab of document.querySelectorAll('[data-view]')) {
-  tab.onclick = () => {
-    for (const t of document.querySelectorAll('[data-view]')) t.toggleAttribute('aria-current', t === tab);
-    for (const v of document.querySelectorAll('main > section')) v.hidden = v.id !== tab.dataset.view;
-  };
+const tabs = [...document.querySelectorAll('[data-view]')];
+function showView(id) {
+  tabs.forEach((t, i) => {
+    if (t.dataset.view !== id) return t.removeAttribute('aria-current');
+    t.setAttribute('aria-current', 'page');
+    t.parentElement.style.setProperty('--tab', i);
+  });
+  for (const v of document.querySelectorAll('main > section')) v.hidden = v.id !== id;
+  scrollTo(0, 0);
 }
+for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view);
+$('previewToggle').onclick = () => togglePreview();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
 await guarded(refresh)();

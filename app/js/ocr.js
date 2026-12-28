@@ -37,10 +37,11 @@ const SURE = 60; // darunter steht das Foto meist quer oder auf dem Kopf
 
 /** @param {(turn: number) => HTMLCanvasElement} render liefert das Bild, um turn Grad gedreht */
 export async function recognize(render, progress) {
-  let best = { ...await read(render(0), progress), turn: 0 };
+  let best = { ...await read(render(0), (p) => progress(p, 0)), turn: 0 };
   for (const turn of [90, 270, 180]) {
     if (best.confidence >= SURE) break;
-    const next = await read(render(turn), progress);
+    progress(0, turn);
+    const next = await read(render(turn), (p) => progress(p, turn));
     if (next.confidence > best.confidence) best = { ...next, turn };
   }
   return best;
