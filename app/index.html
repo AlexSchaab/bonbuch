@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Verbindungen nur zur eigenen Adresse: Belege können nicht an fremde Server gehen. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Buchhaltung</title>
+  <meta name="theme-color" content="#1f5c4a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Buchhaltung</h1>
+    <label>Jahr <select id="year"></select></label>
+  </header>
+
+  <main>
+    <section id="listView">
+      <div class="actions">
+        <button id="scan" class="primary" type="button">Beleg scannen</button>
+        <button id="pick" type="button">Bild wählen</button>
+        <button id="manual" type="button">Ohne Bild</button>
+      </div>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden aria-label="Foto aufnehmen">
+      <input id="file" type="file" accept="image/*" hidden aria-label="Bild wählen">
+      <p id="empty">Für dieses Jahr gibt es noch keine Belege.</p>
+      <ul id="receipts"></ul>
+    </section>
+
+    <section id="summaryView" hidden>
+      <dl class="totals">
+        <div><dt>Einnahmen</dt><dd id="income"></dd></div>
+        <div><dt>Ausgaben</dt><dd id="expense"></dd></div>
+        <div class="result"><dt>Überschuss</dt><dd id="surplus"></dd></div>
+        <div><dt>MwSt in Einnahmen</dt><dd id="vatIn"></dd></div>
+        <div><dt>MwSt in Ausgaben</dt><dd id="vatOut"></dd></div>
+      </dl>
+      <p class="small">Alle Summen sind Bruttobeträge.</p>
+      <table>
+        <thead><tr><th>Kategorie</th><th>Art</th><th>Belege</th><th>Summe</th></tr></thead>
+        <tbody id="categories"></tbody>
+      </table>
+      <button id="exportYear" class="primary" type="button">Jahr für Steuerberater exportieren</button>
+      <p class="small">ZIP mit Tabelle für Excel und allen Belegbildern des Jahres.</p>
+    </section>
+
+    <section id="dataView" hidden>
+      <h2>Speicher</h2>
+      <p id="usage"></p>
+      <label>Größe neuer Belegbilder <select id="quality"></select></label>
+      <h2>Sicherung</h2>
+      <p id="persisted"></p>
+      <div class="actions">
+        <button id="backup" class="primary" type="button">Alles sichern</button>
+        <button id="restorePick" type="button">Sicherung einlesen</button>
+      </div>
+      <input id="restore" type="file" accept=".zip,application/zip" hidden aria-label="Sicherung einlesen">
+    </section>
+  </main>
+
+  <nav>
+    <button type="button" data-view="listView" aria-current>Belege</button>
+    <button type="button" data-view="summaryView">Übersicht</button>
+    <button type="button" data-view="dataView">Daten</button>
+  </nav>
+
+  <dialog id="camera" aria-label="Kamera">
+    <video id="video" playsinline muted></video>
+    <div class="cameraBar">
+      <button id="cameraClose" type="button">Abbrechen</button>
+      <button id="shutter" class="primary" type="button">Aufnehmen</button>
+      <button id="cameraPhoto" type="button">Foto-App</button>
+    </div>
+  </dialog>
+
+  <dialog id="busy" aria-live="polite"><p id="busyText"></p><progress id="progress" max="1"></progress></dialog>
+
+  <dialog id="editor" aria-labelledby="editorTitle">
+    <form id="form">
+      <h2 id="editorTitle"></h2>
+      <p id="hint" role="status"></p>
+      <details id="preview"><summary id="previewSize"></summary><img id="previewImage" alt="Archivbild des Belegs"></details>
+      <fieldset class="choice">
+        <legend>Art</legend>
+        <label><input type="radio" name="type" value="expense"> Ausgabe</label>
+        <label><input type="radio" name="type" value="income"> Einnahme</label>
+      </fieldset>
+      <label>Händler oder Kunde <input name="merchant" required maxlength="80" autocomplete="off"></label>
+      <label>Zahlungsdatum <input name="date" type="date" required></label>
+      <label>Betrag brutto in € <input name="gross" inputmode="decimal" required autocomplete="off"></label>
+      <div class="pair">
+        <label>MwSt 19 % <input name="vat19" inputmode="decimal" autocomplete="off"></label>
+        <button id="extract19" type="button">Aus Betrag berechnen</button>
+        <label>MwSt 7 % <input name="vat7" inputmode="decimal" autocomplete="off"></label>
+        <button id="extract7" type="button">Aus Betrag berechnen</button>
+      </div>
+      <p id="net" class="small"></p>
+      <label>Kategorie <select id="category" name="category"></select></label>
+      <label>Notiz <input name="note" maxlength="200" autocomplete="off"></label>
+      <details><summary>Erkannter Text</summary><pre id="ocrText"></pre></details>
+      <div class="actions">
+        <button class="primary" type="submit">Speichern</button>
+        <button id="cancel" type="button">Abbrechen</button>
+        <button id="remove" class="danger" type="button">Löschen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="message" popover="manual" role="status"></div>
+</body>
+</html>
