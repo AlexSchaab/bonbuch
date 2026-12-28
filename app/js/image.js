@@ -155,6 +155,36 @@ export function ocrImage(bitmap, box, turn = 0) {
   return canvas;
 }
 
+/**
+ * Teilt lange Bons in drei überlappende Abschnitte, die einzeln zuverlässiger gelesen werden.
+ * Geschnitten wird in der hellsten Pixelzeile der Umgebung, also möglichst zwischen zwei Textzeilen.
+ * Vergrößert wird nur, wenn die Schrift sehr klein ist, sonst verstärkt das bloß Unschärfe.
+ */
+export function sections(canvas) {
+  const { width, height } = canvas;
+  if (height < width * 2) return [canvas];
+  const zoom = width < 600 ? 2 : 1;
+  const reach = Math.round(height * 0.012);
+  const ctx = context(canvas);
+  const lightestRow = (y) => {
+    const top = Math.max(0, Math.round(y) - reach);
+    const rows = Math.min(height - top, reach * 2);
+    const px = ctx.getImageData(0, top, width, rows).data;
+    let best = { sum: -1, row: 0 };
+    for (let row = 0; row < rows; row++) {
+      let sum = 0;
+      for (let x = 0; x < width; x++) sum += px[(row * width + x) * 4];
+      if (sum > best.sum) best = { sum, row };
+    }
+    return top + best.row;
+  };
+  return [0, 1, 2].map((i) => {
+    const top = i === 0 ? 0 : lightestRow(height * (i / 3 - 0.04));
+    const bottom = i === 2 ? height : lightestRow(height * ((i + 1) / 3 + 0.04));
+    return draw(canvas, zoom, { x: 0, y: top, width, height: bottom - top }).canvas;
+  });
+}
+
 export async function sha256(blob) {
   if (!crypto.subtle) return null; // nur mit HTTPS oder localhost verfügbar
   const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());

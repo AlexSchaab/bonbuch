@@ -2,9 +2,9 @@ import * as db from './db.js';
 import { cameraAvailable, startCamera, stopCamera, takePhoto } from './camera.js';
 import { fromZip, toZip } from './export.js';
 import { formatBytes, formatDate, formatEuro, formatInput, vatTotal } from './format.js';
-import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sha256 } from './image.js';
-import { recognize } from './ocr.js';
-import { parseAmount, parseReceipt } from './parse.js';
+import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sections, sha256 } from './image.js';
+import { readAgain, recognize } from './ocr.js';
+import { findKnown, mergeReadings, parseAmount, parseReceipt } from './parse.js';
 import { buildReport, shareReport } from './report.js';
 
 const CATEGORIES = {
@@ -281,19 +281,26 @@ async function processImage(bitmap) {
     let turn = 0;
     try {
       $('busyText').textContent = 'Lese den Text';
-      const result = await recognize((turn) => ocrImage(bitmap, box, turn), (p, turn) => {
+      const result = await recognize((turn) => sections(ocrImage(bitmap, box, turn)), (p, turn) => {
         if (turn) $('busyText').textContent = 'Schwer lesbar, ich drehe das Foto';
         setProgress(p);
       });
       receipt.text = result.text;
       if (result.confidence >= 60) turn = result.turn;
-      const found = parseReceipt(receipt.text, today());
+      let found = parseReceipt(receipt.text, today());
+      if (!found.checked) {
+        $('busyText').textContent = 'Lese zur Kontrolle noch einmal';
+        setProgress(0);
+        const second = await readAgain(sections(ocrImage(bitmap, box, result.turn)), setProgress);
+        found = mergeReadings(found, parseReceipt(second.text, today()));
+        receipt.text += `\n--- Zweite Lesung ---\n${second.text}`;
+      }
       // Ausgangswerte bleiben erhalten, damit sich eine schlechte Erkennung später nachvollziehen lässt.
       receipt.scan = {
         foto: [bitmap.width, bitmap.height], ausschnitt: [box.x, box.y, box.width, box.height].map(Math.round),
         sicherheit: Math.round(result.confidence), drehung: result.turn, erkannt: found,
       };
-      Object.assign(receipt, { merchant: found.merchant, gross: found.gross, vat: found.vat, date: found.date });
+      Object.assign(receipt, { merchant: found.merchant, gross: found.gross, vat: found.vat, date: found.date }, findKnown(receipt.text, receipts));
       const missing = [!found.date && 'Datum', found.gross === null && 'Betrag'].filter(Boolean);
       if (missing.length) hint = `Nicht erkannt: ${missing.join(' und ')}. Bitte ergänzen.`;
       else if (result.confidence < 60) hint = 'Der Text war schwer lesbar. Bitte alle Werte prüfen oder näher und gerade neu fotografieren.';

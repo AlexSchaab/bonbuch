@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAmount, parseReceipt } from '../app/js/parse.js';
+import { findKnown, findVatIds, mergeReadings, parseAmount, parseReceipt } from '../app/js/parse.js';
 
 const T = '2026-12-28';
 const check = (name, text, expected) => test(name, () => {
@@ -40,3 +40,42 @@ Endsumme in €
 Die Endsumme enthält an MwSt
 19,00 % MwSt B 50,00 9,50
 Datum 12.05.2026`, { merchant: 'Baumarkt Beispiel GmbH & Co. KG', gross: 5950, grossCertain: true, vat: { 19: 950, 7: null }, date: '2026-05-12' });
+
+// Lesefehler nach einer echten Meldung, mit erfundenem Händler und erfundenen Beträgen.
+const MISREAD = `M Bon-ID
+FL Baumarkt GmbH & Co, KG
+E-Mail :musterstadt®abu ‚de
+Zwischensumme in € 125,00
+Endsumme in € 119 00
+‚
+girocard 119,00
+je Endsumme enthält an MwSt
+19700 % Mwst B 100,00 19,00
+USt-IdNr.: DE 136695976
+Jetzt die heyABU App laden
+Auf Wiedersehen in Ihrem ABU Markt!
+Datum 12.05.2026`;
+check('Lesefehler bei Logo, Komma und Steuersatz werden ausgeglichen', MISREAD, {
+  merchant: 'ABU Baumarkt GmbH & Co. KG', gross: 11900, grossCertain: true, checked: true, vat: { 19: 1900, 7: null }, date: '2026-05-12',
+});
+check('Händlername ohne Lesefehler bleibt trotz anderer Webadresse', 'Karl Muster GmbH\nwww.shop.de\nSUMME 5,00', { merchant: 'Karl Muster GmbH' });
+check('Papierrand vor dem Namen', 'Fa ABU Baumarkt GmbH\nwww.abu.de\nABU\nABU', { merchant: 'ABU Baumarkt GmbH' });
+check('Rabattzeile ist keine Mehrwertsteuer', 'Laden\n7% Rabatt 100,00 7,00\nSUMME 93,00', { vat: { 19: null, 7: null }, checked: false });
+check('nur ein Steuersatz gelesen: Gesamtbetrag bleibt', 'Laden\nSUMME 30,69\nA 19,0% 16,80 3,19 19,99', { gross: 3069, checked: false, vat: { 19: 319, 7: null } });
+
+test('Zwei Lesungen ergänzen sich', () => {
+  const a = parseReceipt('Laden GmbH\nSUMME 11,90\n01.02.2026', T);
+  const b = parseReceipt('Ladn\nSUMME 11,90\n19 % MwSt 10,00 1,90', T);
+  assert.deepEqual(mergeReadings(a, b), { merchant: 'Laden GmbH', date: '2026-02-01', gross: 1190, grossCertain: true, vat: { 19: 190, 7: null }, checked: true });
+});
+test('Umsatzsteuer-ID nur mit richtiger Prüfziffer', () => {
+  assert.deepEqual(findVatIds('USt-IdNr.: DE 136695976, DE136695977'), ['136695976']);
+});
+test('Bekannter Händler wird übernommen, die eigene ID auf fremden Rechnungen nicht', () => {
+  const saved = [{ merchant: 'ABU Baumarkt', category: 'Material und Waren', type: 'expense', text: 'DE 136695976', createdAt: '1' }];
+  assert.equal(findKnown(MISREAD, saved).category, 'Material und Waren');
+  assert.equal(findKnown('Andere Firma\nDE 136695976', saved), null);
+  assert.equal(findKnown(MISREAD, []), null);
+});
+check('verlesene zweite Summenzeile wird durch die Steuer überstimmt', 'Laden\nSUMME 119,00\nSUMME 719,00\n19 % MwSt 100,00 19,00', { gross: 11900, checked: true });
+check('Steuer in eigener Zeile bestätigt den Betrag', 'Druckerei\nNetto 100,00\nzzgl. 19% MwSt 19,00\nGesamtbetrag 119,00', { gross: 11900, checked: true });

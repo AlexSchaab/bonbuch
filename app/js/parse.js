@@ -25,10 +25,18 @@ function amountsIn(line) {
 }
 
 function findTotal(lines) {
+  const everywhere = lines.flatMap(amountsIn);
+  // „116 55“ statt „116,55“: zählt nur, wenn derselbe Betrag noch einmal sauber im Text steht.
+  const withoutComma = (line) => {
+    const m = /(?<![\d.,])(\d{1,5}) (\d{2})$/.exec(line.trim());
+    const cents = m ? Number(m[1]) * 100 + Number(m[2]) : null;
+    return everywhere.includes(cents) ? [cents] : [];
+  };
   const candidates = (pattern) => lines.flatMap((line, i) => {
     if (!pattern.test(line) || NOT_TOTAL.test(line)) return [];
     if (TAX.test(line) && !INCLUDING.test(line)) return [];
     let found = amountsIn(line);
+    if (!found.length) found = withoutComma(line);
     // Betrag steht manchmal in der nächsten Zeile.
     if (!found.length && lines[i + 1] && !TAX.test(lines[i + 1]) && !NOT_TOTAL.test(lines[i + 1])) found = amountsIn(lines[i + 1]);
     return found.length ? [Math.max(...found)] : [];
@@ -36,25 +44,45 @@ function findTotal(lines) {
 
   for (const pattern of [STRONG, NORMAL, CARD]) {
     const found = candidates(pattern);
-    if (found.length) return { gross: Math.max(...found), certain: pattern !== CARD };
+    if (found.length) return { gross: Math.max(...found), certain: pattern !== CARD, all: found };
   }
   const rest = lines.filter((l) => !/r[üu]ckgeld|gegeben|\bbar\b|wechselgeld/i.test(l)).flatMap(amountsIn).filter((c) => c > 0);
-  return { gross: rest.length ? Math.max(...rest) : null, certain: false };
+  return { gross: rest.length ? Math.max(...rest) : null, certain: false, all: rest };
 }
 
-function findVat(lines, gross) {
-  const vat = { 19: null, 7: null };
+/**
+ * Netto und Steuer in einer Zeile, die rechnerisch genau zu 19 oder 7 % passen.
+ * Das funktioniert auch, wenn der Steuersatz selbst verlesen wurde („19700 %“).
+ */
+function findVatPairs(lines) {
+  const pairs = {};
+  for (const line of lines) {
+    if (!(TAX.test(line) || /%/.test(line)) || /rabatt/i.test(line)) continue;
+    const found = amountsIn(line);
+    for (const rate of [19, 7]) {
+      for (const net of found) {
+        const tax = found.find((t) => t > 0 && t < net && Math.abs(t - (net * rate) / 100) <= 1);
+        if (tax && !pairs[rate]) pairs[rate] = { net, tax };
+      }
+    }
+  }
+  return pairs;
+}
+
+function findVat(lines, gross, pairs) {
+  const vat = { 19: pairs[19]?.tax ?? null, 7: pairs[7]?.tax ?? null };
+  const possible = (tax, rate) => gross === null || tax <= (gross * rate) / (100 + rate) + 2;
   for (const line of lines) {
     for (const rate of [19, 7]) {
       if (vat[rate] !== null || !new RegExp(`(?<![\\d.,])${rate}(?:[.,]0{1,2})?\\s?%`).test(line)) continue;
       const found = amountsIn(line);
-      // Steuerbetrag muss zum Netto- oder Bruttobetrag derselben Zeile passen.
-      const fits = (t) => found.some((o) => o > t && (Math.abs(t - (o * rate) / 100) <= 2 || Math.abs(t - (o * rate) / (100 + rate)) <= 2));
-      let tax = found.find((t) => t > 0 && fits(t)) ?? null;
+      // Steuerbetrag muss zum Bruttobetrag derselben Zeile passen, sonst nur, wenn er allein steht.
+      let tax = found.find((t) => t > 0 && found.some((o) => o > t && Math.abs(t - (o * rate) / (100 + rate)) <= 2)) ?? null;
       if (tax === null && found.length === 1 && TAX.test(line) && !/netto/i.test(line)) [tax] = found;
-      if (tax > 0 && (gross === null || tax <= (gross * rate) / (100 + rate) + 2)) vat[rate] = tax;
+      if (tax > 0) vat[rate] = tax;
     }
   }
+  for (const rate of [19, 7]) if (vat[rate] !== null && !possible(vat[rate], rate)) vat[rate] = null;
   return vat;
 }
 
@@ -86,7 +114,7 @@ function findDate(lines, today) {
 function findMerchant(lines) {
   const head = lines.slice(0, 12);
   // Eine Zeile mit Rechtsform ist fast sicher der Händler.
-  for (const line of [...head.filter((l) => /\b(?:gmbh|ag|kg|ohg|ug|gbr|e\.\s?k\.)(?!\p{L})/iu.test(l)), ...head]) {
+  for (const line of [...head.filter((l) => LEGAL.test(l)), ...head]) {
     const s = line.replace(/^[^\p{L}\d]+|[^\p{L}\d.)]+$/gu, '')
       .replace(/^[\p{L}\d]\s+(?=[\p{L}\d]{2})|\s+[\p{L}\d]$/gu, '') // einzelne Zeichen vom Papierrand
       .replace(/[\s&]+$/u, '') // abgeschnittenes „& Co.“
@@ -99,14 +127,94 @@ function findMerchant(lines) {
   return '';
 }
 
+/** Name aus Webadresse oder E-Mail, wenn er auch sonst auf dem Beleg steht, etwa im Logo oder Gruß. */
+function findBrand(text) {
+  const domain = /(?:www\.|[@®©])\s?(?:[a-z\d-]+\.)?([a-zäöü\d-]{3,})\s?[.,‚]\s?(?:de|com|net|eu|shop)\b/i.exec(text)?.[1].toLowerCase();
+  if (!domain) return null;
+  const spellings = text.match(new RegExp(`${domain}(?![\\p{Ll}])`, 'giu')) ?? [];
+  // Mindestens zweimal außerhalb der Adresse, sonst ist es zu unsicher.
+  if (spellings.length < 3) return null;
+  const count = (s) => spellings.filter((x) => x === s).length;
+  return spellings.filter((x) => x !== domain).sort((a, b) => count(b) - count(a))[0] ?? null;
+}
+
+const LEGAL = /\b(?:gmbh|ag|kg|ohg|ug|gbr|e\.\s?k\.)(?!\p{L})/iu;
+
+function repairMerchant(name, brand) {
+  const clean = name.replace(/\bCo\s?[,.]?\s?KG\b/, 'Co. KG');
+  if (!brand) return clean;
+  const words = clean.split(' ');
+  const at = words.findIndex((w) => w.toLowerCase() === brand.toLowerCase());
+  // Papierrand vor dem Namen: „Fa XYZ Baumarkt GmbH“.
+  if (at > 0 && words.slice(0, at).every((w) => w.length <= 2)) return words.slice(at).join(' ');
+  if (clean.toLowerCase().includes(brand.toLowerCase())) return clean;
+  // Logo-Schriftzug verlesen: kurzes erstes Wort in einer Zeile mit Rechtsform.
+  if (words.length > 2 && LEGAL.test(clean) && words[0].length <= brand.length + 1 && words[0].length <= 4) return [brand, ...words.slice(1)].join(' ');
+  return clean;
+}
+
+/** Gültige Umsatzsteuer-IDs im Text. Die Prüfziffer (ISO 7064) schließt Lesefehler aus. */
+export function findVatIds(text) {
+  return [...new Set([...text.matchAll(/\bDE\s?((?:\d\s?){9})(?!\d)/g)].map((m) => m[1].replace(/\s/g, '')).filter((id) => {
+    let p = 10;
+    for (const digit of id.slice(0, 8)) {
+      const s = (Number(digit) + p) % 10 || 10;
+      p = (2 * s) % 11;
+    }
+    return (11 - p) % 10 === Number(id[8]);
+  }))];
+}
+
+/**
+ * Lernt aus gespeicherten Belegen: gleiche Umsatzsteuer-ID heißt gleicher Händler.
+ * Der Name muss zusätzlich zum Text passen, weil auf Rechnungen auch die eigene ID stehen kann.
+ */
+export function findKnown(text, receipts) {
+  const ids = findVatIds(text);
+  if (!ids.length) return null;
+  const lower = text.toLowerCase();
+  const changed = (r) => r.history?.at(-1)?.changedAt ?? r.createdAt;
+  const match = receipts
+    .filter((r) => r.merchant && findVatIds(r.text ?? '').some((id) => ids.includes(id)))
+    .filter((r) => {
+      const word = r.merchant.toLowerCase().split(/[^\p{L}\d]+/u).find((w) => w.length >= 3);
+      return word && lower.includes(word);
+    })
+    .sort((a, b) => changed(b).localeCompare(changed(a)))[0];
+  return match ? { merchant: match.merchant, category: match.category, type: match.type } : null;
+}
+
 export function parseReceipt(text, today = new Date().toISOString().slice(0, 10)) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const { gross, certain } = findTotal(lines);
+  let { gross, certain, all } = findTotal(lines);
+  const pairs = findVatPairs(lines);
+  const list = Object.values(pairs);
+  const vatSum = list.length ? list.reduce((s, p) => s + p.net + p.tax, 0) : null;
+  // Netto plus Steuer ergibt den Gesamtbetrag: stärkster Beleg dafür, dass richtig gelesen wurde.
+  if (vatSum && (all.includes(vatSum) || (!certain && (gross === null || lines.flatMap(amountsIn).includes(vatSum))))) gross = vatSum;
+  const vat = findVat(lines, gross, pairs);
+  // Auch ohne Nettobetrag prüfbar, wenn nur ein Steuersatz vorkommt.
+  const fits = (rate, other) => vat[rate] !== null && vat[other] === null && Math.abs(vat[rate] - (gross * rate) / (100 + rate)) <= 1;
+  const checked = gross !== null && (Math.abs(vatSum - gross) <= list.length || fits(19, 7) || fits(7, 19));
   return {
-    merchant: findMerchant(lines),
+    merchant: repairMerchant(findMerchant(lines), findBrand(text)),
     date: findDate(lines, today),
     gross,
-    grossCertain: certain,
-    vat: findVat(lines, gross),
+    grossCertain: certain || checked,
+    vat,
+    checked,
+  };
+}
+
+/** Führt zwei Lesungen desselben Fotos zusammen. Rechnerisch bestätigte Beträge haben Vorrang. */
+export function mergeReadings(a, b) {
+  const score = (r) => (r.checked ? 4 : 0) + (r.grossCertain ? 2 : 0) + (r.gross !== null ? 1 : 0);
+  const amounts = score(b) > score(a) ? b : a;
+  const same = a.gross !== null && a.gross === b.gross;
+  const vat = same ? { 19: a.vat[19] ?? b.vat[19], 7: a.vat[7] ?? b.vat[7] } : amounts.vat;
+  const named = [a, b].find((r) => LEGAL.test(r.merchant)) ?? [a, b].find((r) => r.merchant) ?? a;
+  return {
+    merchant: named.merchant, date: a.date ?? b.date, gross: amounts.gross,
+    grossCertain: amounts.grossCertain, vat, checked: amounts.checked,
   };
 }

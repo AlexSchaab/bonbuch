@@ -1,4 +1,4 @@
-const CACHE = 'buchhaltung-4';
+const CACHE = 'buchhaltung-5';
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['main', 'db', 'camera', 'export', 'format', 'image', 'ocr', 'parse', 'report', 'splash', 'zip'].map((n) => `js/${n}.js`)];
 

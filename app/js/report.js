@@ -1,6 +1,6 @@
 // „Erkennung melden“: Foto, erkannter Text, erkannte und richtige Werte als zwei Dateien
 // fürs Teilen-Menü. Die App selbst sendet nichts; wohin es geht, wählt die Person.
-export const APP_VERSION = '2026-12-28.3';
+export const APP_VERSION = '2026-12-28.4';
 
 export function buildReport({ receipt, corrected, photo, photoIsOriginal, note = '' }) {
   const name = `bonbuch-${receipt.id.slice(0, 8)}`;
