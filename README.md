@@ -1,4 +1,6 @@
-# Buchhaltung (POC)
+# Bonbuch (POC)
+
+App: https://alexschaab.github.io/bonbuch/
 
 PWA zum Scannen von Belegen. Bild, Daten und Texterkennung bleiben auf dem Gerät. Ein Server liefert nur die App selbst aus.
 

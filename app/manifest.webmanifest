@@ -1,6 +1,6 @@
 {
-  "name": "Buchhaltung",
-  "short_name": "Belege",
+  "name": "Bonbuch",
+  "short_name": "Bonbuch",
   "description": "Belege scannen und für die Steuererklärung sammeln",
   "lang": "de",
   "start_url": "./",
