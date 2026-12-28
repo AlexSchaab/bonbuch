@@ -23,8 +23,8 @@ if (!existsSync(`${root}app/vendor/worker.min.js`)) throw new Error('Texterkennu
 rmSync(index, { force: true });
 try {
   git('add', '--force', '--all', '.', ':(exclude,glob)**/.DS_Store');
-  // Version aus Datum und Inhalt: ändert sich nur, wenn sich die App ändert.
-  const version = `${git('log', '-1', '--format=%cs', '--', '.')}.${git('write-tree').slice(0, 7)}`;
+  // Nummer zählt die Änderungen an der App, dazu Datum und Prüfsumme des Inhalts.
+  const version = `1.${git('rev-list', '--count', 'HEAD', '--', '.')}-${git('log', '-1', '--format=%cs', '--', '.')}-${git('write-tree').slice(0, 7)}`;
   stamp('js/version.js', version);
   stamp('sw.js', version);
   put('version.txt', `${version}\n`);

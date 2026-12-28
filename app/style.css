@@ -98,6 +98,12 @@ td i { display: block; height: 8px; margin-top: .35rem; width: max(3px, calc(var
 .panel { background: var(--raised); border-radius: 1rem; padding: 1.25rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
 .panel p { margin: 0; color: var(--muted); }
 
+#qr { display: block; width: min(100%, 15rem); margin: auto; border-radius: .75rem; background: #fff; fill: #000; }
+#version { font-family: var(--mono); font-size: 1.25rem; }
+#versionShort { margin: .2rem auto 0 .5rem; color: var(--muted); font: .875rem var(--mono); }
+.installBar { display: flex; gap: .6rem; }
+.installBar button { flex: 1; }
+
 /* ---------- Leiste unten ---------- */
 .dock { position: fixed; z-index: 2; inset: auto 0 0; display: flex; justify-content: center; align-items: center; gap: .75rem; padding: 2rem 1rem calc(1rem + env(safe-area-inset-bottom)); background: linear-gradient(#14151a00, var(--ink) 55%); pointer-events: none; }
 .dock > * { pointer-events: auto; }

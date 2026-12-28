@@ -8,7 +8,8 @@ import { readAgain, recognize } from './ocr.js';
 import { findKnown, mergeReadings, parseAmount, parseReceipt } from './parse.js';
 import { buildReport, shareReport } from './report.js';
 import { watchUpdates } from './update.js';
-import { VERSION } from './version.js';
+import { describe } from './version.js';
+import { offerInstall } from './install.js';
 
 const CATEGORIES = {
   expense: ['Material und Waren', 'Bürobedarf', 'Arbeitsmittel', 'Telefon und Internet', 'Software', 'Reisekosten', 'Bewirtung', 'Kfz', 'Miete und Raumkosten', 'Versicherungen und Beiträge', 'Fortbildung', 'Werbung', 'Sonstiges'],
@@ -460,7 +461,20 @@ for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view);
 $('previewToggle').onclick = () => togglePreview();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
-$('version').textContent = `Version ${VERSION}. Neue Versionen lädt die App von selbst.`;
+const version = describe();
+$('version').textContent = `Version ${version.number}`;
+$('versionShort').textContent = version.number;
+$('versionDate').textContent = `${version.date ? `Vom ${version.date}. ` : ''}Neue Versionen lädt die App von selbst.`;
+
+const APP_URL = 'https://alexschaab.github.io/bonbuch/';
+$('shareLink').onclick = guarded(async () => {
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Bonbuch', url: APP_URL }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+    return;
+  }
+  await navigator.clipboard.writeText(APP_URL);
+  message('Link kopiert.');
+});
 
 // Nach einem Neustart durch ein Update geht es dort weiter, wo die Person war.
 const before = JSON.parse(sessionStorage.getItem('place') ?? 'null');
@@ -468,6 +482,7 @@ sessionStorage.removeItem('place');
 if (before) ({ year } = before);
 await guarded(refresh)();
 if (before) showView(before.view);
+offerInstall($, receipts.length > 0);
 
 // Solange die Foto-Auswahl des Systems offen ist, darf nichts neu laden, sonst ginge das Foto verloren.
 let picking = false;
