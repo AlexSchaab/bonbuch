@@ -15,7 +15,7 @@ Dann http://localhost:8765 öffnen. `npm install` holt die Texterkennung (tesser
 
 - **Android, alles inklusive Live-Kamera:** Handy per USB verbinden, USB-Debugging einschalten, in Chrome am Mac `chrome://inspect` öffnen, unter „Port forwarding“ 8765 auf `localhost:8765` leiten. Am Handy `http://localhost:8765` öffnen.
 - **iPhone oder Android, schneller Test im WLAN:** `npm run start:lan` und die angezeigte Adresse öffnen. Ohne HTTPS öffnet „Beleg scannen“ die Foto-Aufnahme des Systems. Live-Kamera und Offline-Betrieb gibt es so nicht.
-- **iPhone, dauerhaft installiert:** Der Ordner `app` (nach `npm install`) muss auf einem HTTPS-Webspace liegen. Danach „Zum Home-Bildschirm“.
+- **iPhone oder Android, dauerhaft installiert:** `npm run deploy` legt die fertige App auf den Branch `gh-pages`, GitHub Pages liefert sie per HTTPS aus. Die Seite am Handy öffnen und „Zum Home-Bildschirm“ wählen. Belege werden dabei nie hochgeladen.
 
 Browser trennen Daten nach Adresse. Beim Wechsel der Adresse also zuerst „Alles sichern“ und dort „Sicherung einlesen“.
 

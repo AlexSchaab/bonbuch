@@ -8,6 +8,7 @@
     "postinstall": "node scripts/vendor.mjs",
     "start": "node scripts/serve.mjs",
     "start:lan": "node scripts/serve.mjs --lan",
+    "deploy": "node scripts/deploy.mjs",
     "test": "node --test"
   },
   "dependencies": {

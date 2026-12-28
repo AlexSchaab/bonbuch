@@ -1,4 +1,4 @@
-const CACHE = 'buchhaltung-1';
+const CACHE = 'buchhaltung-2';
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['main', 'db', 'camera', 'export', 'format', 'image', 'ocr', 'parse', 'zip'].map((n) => `js/${n}.js`)];
 
@@ -7,7 +7,8 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    // Andere Apps unter derselben Adresse (github.io) haben eigene Caches, die bleiben unberührt.
+    for (const k of await caches.keys()) if (k.startsWith('buchhaltung-') && k !== CACHE) await caches.delete(k);
     await self.clients.claim();
   })());
 });
