@@ -1,11 +1,12 @@
+import { VERSION } from './version.js';
+
 // „Erkennung melden“: Foto, erkannter Text, erkannte und richtige Werte als zwei Dateien
 // fürs Teilen-Menü. Die App selbst sendet nichts; wohin es geht, wählt die Person.
-export const APP_VERSION = '2026-12-28.5';
 
 export function buildReport({ receipt, corrected, photo, photoIsOriginal, note = '' }) {
   const name = `bonbuch-${receipt.id.slice(0, 8)}`;
   const details = {
-    app: APP_VERSION,
+    app: VERSION,
     geraet: navigator.userAgent,
     foto: photo ? (photoIsOriginal ? 'volle Aufnahme' : 'verkleinertes Archivbild') : 'keins',
     aufnahme: receipt.scan ?? null,

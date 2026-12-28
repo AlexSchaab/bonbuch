@@ -7,6 +7,8 @@ import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sec
 import { readAgain, recognize } from './ocr.js';
 import { findKnown, mergeReadings, parseAmount, parseReceipt } from './parse.js';
 import { buildReport, shareReport } from './report.js';
+import { watchUpdates } from './update.js';
+import { VERSION } from './version.js';
 
 const CATEGORIES = {
   expense: ['Material und Waren', 'Bürobedarf', 'Arbeitsmittel', 'Telefon und Internet', 'Software', 'Reisekosten', 'Bewirtung', 'Kfz', 'Miete und Raumkosten', 'Versicherungen und Beiträge', 'Fortbildung', 'Werbung', 'Sonstiges'],
@@ -33,11 +35,13 @@ function message(text) {
   clearTimeout(message.timer);
   message.timer = setTimeout(() => $('message').hidePopover?.(), 4000);
 }
+let running = 0; // laufende Aufgaben, solange startet die App nicht neu
 const guarded = (fn) => async (...args) => {
+  running += 1;
   try { await fn(...args); } catch (e) {
     console.error(e);
     message(e.name === 'QuotaExceededError' ? 'Der Speicher ist voll. Bitte sichern und aufräumen.' : `Fehler: ${e.message}`);
-  }
+  } finally { running -= 1; }
 };
 
 // ---------- Liste, Übersicht, Speicher ----------
@@ -414,7 +418,9 @@ $('remove').onclick = guarded(async () => {
 // ---------- Einstellungen und Export ----------
 
 $('year').onchange = guarded(async () => { year = $('year').value; await refresh(); });
+let lastDownload = 0;
 const download = (blob, name) => {
+  lastDownload = Date.now();
   const url = URL.createObjectURL(blob);
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -454,4 +460,23 @@ for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view);
 $('previewToggle').onclick = () => togglePreview();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
+$('version').textContent = `Version ${VERSION}. Neue Versionen lädt die App von selbst.`;
+
+// Nach einem Neustart durch ein Update geht es dort weiter, wo die Person war.
+const before = JSON.parse(sessionStorage.getItem('place') ?? 'null');
+sessionStorage.removeItem('place');
+if (before) ({ year } = before);
 await guarded(refresh)();
+if (before) showView(before.view);
+
+// Solange die Foto-Auswahl des Systems offen ist, darf nichts neu laden, sonst ginge das Foto verloren.
+let picking = false;
+for (const input of [$('photo'), $('file'), $('restore')]) {
+  input.addEventListener('click', () => { picking = true; });
+  for (const end of ['change', 'cancel']) input.addEventListener(end, () => { picking = false; });
+}
+watchUpdates({
+  isIdle: () => !running && !picking && !document.querySelector('dialog[open]') && Date.now() - lastDownload > 60_000,
+  notify: message,
+  beforeRestart: () => sessionStorage.setItem('place', JSON.stringify({ year, view: document.querySelector('[data-view][aria-current]').dataset.view })),
+});
