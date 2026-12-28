@@ -103,6 +103,12 @@
       <label>Kategorie <select id="category" name="category"></select></label>
       <label>Notiz <input name="note" maxlength="200" autocomplete="off"></label>
       <details><summary>Erkannter Text</summary><pre id="ocrText"></pre></details>
+      <details id="reportBox">
+        <summary>Erkennung falsch? Melden</summary>
+        <p class="small">Trag oben zuerst die richtigen Werte ein. Geteilt werden das Foto, der erkannte Text und deine Werte. Schick beides nur in deinen privaten Projekt-Chat.</p>
+        <label>Was war falsch? <input id="reportNote" maxlength="500" autocomplete="off"></label>
+        <button id="report" type="button">Erkennung melden</button>
+      </details>
       <div class="actions">
         <button class="primary" type="submit">Speichern</button>
         <button id="cancel" type="button">Abbrechen</button>

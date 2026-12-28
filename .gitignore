@@ -1,3 +1,10 @@
 node_modules/
 app/vendor/
 .DS_Store
+
+# Echte Belege und Meldungen gehören nicht ins öffentliche Repository
+bonbuch-*.jpg
+bonbuch-*.txt
+belege-*.zip
+sicherung-*.zip
+/privat/

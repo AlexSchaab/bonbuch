@@ -30,3 +30,13 @@ check('Betrag in der Folgezeile', 'Taxi Meier\nZu zahlen\n23,50 €', { gross: 2
 check('ohne Summenzeile nur geschätzt', 'Cafe Eck\nKaffee 3,20\nKuchen 4,50\nBar 10,00', { gross: 450, grossCertain: false });
 check('Datum in der Zukunft und Unsinn werden ignoriert', 'Laden\n31.02.2026\n01.01.2027\n05.05.2026', { date: '2026-05-05' });
 check('leerer Text', '', { merchant: '', gross: null, date: null });
+check('Zeichen vom Papierrand und 0 statt O im Namen', '4 0BI Markt Musterstadt E\nSUMME 1,00', { merchant: 'OBI Markt Musterstadt' });
+check('Baumarkt: Endsumme in der Folgezeile, Rabatte mit Minus dahinter, Bon-ID oben', `Bon-ID
+Baumarkt Beispiel GmbH & Co. KG
+Zwischensumme in € 62,63
+5% Rabatt 3,13-
+Endsumme in €
+59,50
+Die Endsumme enthält an MwSt
+19,00 % MwSt B 50,00 9,50
+Datum 12.05.2026`, { merchant: 'Baumarkt Beispiel GmbH & Co. KG', gross: 5950, grossCertain: true, vat: { 19: 950, 7: null }, date: '2026-05-12' });

@@ -2,9 +2,10 @@ import * as db from './db.js';
 import { cameraAvailable, startCamera, stopCamera, takePhoto } from './camera.js';
 import { fromZip, toZip } from './export.js';
 import { formatBytes, formatDate, formatEuro, formatInput, vatTotal } from './format.js';
-import { archiveImage, loadImage, ocrImage, QUALITIES, sha256 } from './image.js';
+import { archiveImage, findPaper, fullImage, loadImage, ocrImage, QUALITIES, sha256 } from './image.js';
 import { recognize } from './ocr.js';
 import { parseAmount, parseReceipt } from './parse.js';
+import { buildReport, shareReport } from './report.js';
 
 const CATEGORIES = {
   expense: ['Material und Waren', 'Bürobedarf', 'Arbeitsmittel', 'Telefon und Internet', 'Software', 'Reisekosten', 'Bewirtung', 'Kfz', 'Miete und Raumkosten', 'Versicherungen und Beiträge', 'Fortbildung', 'Werbung', 'Sonstiges'],
@@ -21,7 +22,7 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b
 
 let receipts = [];
 let year = today().slice(0, 4);
-let current = null; // geöffneter Beleg: { receipt, image, isNew }
+let current = null; // geöffneter Beleg: { receipt, image, isNew, original }, original nur direkt nach dem Scan
 let previewUrl = null;
 
 function message(text) {
@@ -119,6 +120,8 @@ function openEditor(entry) {
   f.note.value = r.note;
   $('ocrText').textContent = r.text || 'Kein Text erkannt.';
   $('remove').hidden = isNew;
+  $('reportBox').hidden = !image;
+  $('reportNote').value = '';
   $('hint').textContent = '';
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = image ? URL.createObjectURL(image.blob) : null;
@@ -192,24 +195,35 @@ async function processImage(bitmap) {
   try {
     $('busyText').textContent = 'Bild wird verkleinert';
     $('progress').removeAttribute('value');
-    const blob = await archiveImage(bitmap, $('quality').value);
+    const box = findPaper(bitmap);
+    const original = await fullImage(bitmap);
     const receipt = emptyReceipt();
-    receipt.imageHash = await sha256(blob);
     let hint = '';
+    let turn = 0;
     try {
       $('busyText').textContent = 'Text wird erkannt';
-      receipt.text = await recognize(ocrImage(bitmap), (p) => { $('progress').value = p; });
+      const result = await recognize((turn) => ocrImage(bitmap, box, turn), (p) => { $('progress').value = p; });
+      receipt.text = result.text;
+      if (result.confidence >= 60) turn = result.turn;
       const found = parseReceipt(receipt.text, today());
+      // Ausgangswerte bleiben erhalten, damit sich eine schlechte Erkennung später nachvollziehen lässt.
+      receipt.scan = {
+        foto: [bitmap.width, bitmap.height], ausschnitt: [box.x, box.y, box.width, box.height].map(Math.round),
+        sicherheit: Math.round(result.confidence), drehung: result.turn, erkannt: found,
+      };
       Object.assign(receipt, { merchant: found.merchant, gross: found.gross, vat: found.vat, date: found.date });
       const missing = [!found.date && 'Datum', found.gross === null && 'Betrag'].filter(Boolean);
       if (missing.length) hint = `Nicht erkannt: ${missing.join(' und ')}. Bitte ergänzen.`;
+      else if (result.confidence < 60) hint = 'Der Text war schwer lesbar. Bitte alle Werte prüfen oder näher und gerade neu fotografieren.';
       else if (!found.grossCertain) hint = 'Der Betrag ist geschätzt, es gab keine klare Summenzeile. Bitte prüfen.';
       else hint = 'Bitte kurz mit dem Bild vergleichen und speichern.';
     } catch (e) {
       console.error(e);
       hint = `${e.message} Bitte die Felder von Hand ausfüllen.`;
     }
-    openEditor({ receipt, image: { id: receipt.id, blob }, isNew: true });
+    const blob = await archiveImage(bitmap, $('quality').value, box, turn);
+    receipt.imageHash = await sha256(blob);
+    openEditor({ receipt, image: { id: receipt.id, blob }, isNew: true, original });
     $('hint').textContent = hint;
   } finally {
     bitmap.close();
@@ -255,6 +269,22 @@ $('form').oninput = (e) => { e.target.setCustomValidity?.(''); $('form').vat19.s
 for (const radio of $('form').elements.type) radio.onchange = () => fillCategories(radio.value);
 $('extract19').onclick = () => extractVat(19);
 $('extract7').onclick = () => extractVat(7);
+$('report').onclick = guarded(async () => {
+  const f = $('form');
+  const files = buildReport({
+    receipt: current.receipt,
+    corrected: {
+      merchant: f.merchant.value, date: f.date.value, gross: parseAmount(f.gross.value),
+      vat: { 19: parseAmount(f.vat19.value), 7: parseAmount(f.vat7.value) },
+    },
+    photo: current.original ?? current.image.blob,
+    photoIsOriginal: Boolean(current.original),
+    note: $('reportNote').value.trim(),
+  });
+  const result = await shareReport(files, download);
+  if (result === 'downloaded') message('Teilen geht hier nicht. Foto und Textdatei liegen in den Downloads.');
+  if (result === 'shared') message('Danke! Du kannst den Beleg jetzt speichern.');
+});
 $('cancel').onclick = () => $('editor').close();
 $('remove').onclick = guarded(async () => {
   if (!confirm('Beleg und Bild endgültig löschen? Das lässt sich nicht rückgängig machen.')) return;

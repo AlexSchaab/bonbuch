@@ -21,11 +21,15 @@ Dann http://localhost:8765 öffnen. `npm install` holt die Texterkennung (tesser
 
 Browser trennen Daten nach Adresse. Beim Wechsel der Adresse also zuerst „Alles sichern“ und dort „Sicherung einlesen“.
 
+## Schlechte Erkennung melden
+
+Am Beleg die richtigen Werte eintragen und „Erkennung melden“ antippen. Das Teilen-Menü bekommt Foto und Textdatei. Beides enthält echte Belegdaten und gehört nicht in dieses öffentliche Repository, auch nicht in Issues.
+
 ## Entscheidungen
 
 - **IndexedDB** speichert Bilder direkt als Datei neben den Belegdaten, beides in einer Transaktion. `localStorage` fasst nur wenige MB Text. Das Browser-Dateisystem (OPFS) lohnt erst bei sehr großen Dateien.
-- **Texterkennung läuft auf dem großen Foto**, erst danach zählt nur noch das kleine Archivbild. Aus den kleinen Bildern liest die Texterkennung merklich schlechter.
-- **Archivbild:** JPEG in Farbe, 1600 Pixel lange Kante. Safari kann aus dem Canvas kein WebP erzeugen. Farbe kostet wenig und ist nötig, wenn sie Beweisfunktion hat (GoBD Rz. 137).
+- **Texterkennung läuft auf dem großen Foto**, erst danach zählt nur noch das kleine Archivbild. Aus den kleinen Bildern liest die Texterkennung merklich schlechter. Vorher wird das Papier ausgeschnitten, quer liegende Fotos werden gedreht.
+- **Archivbild:** JPEG in Farbe, 1600 Pixel lange Kante, bei langen Bons mindestens 700 Pixel breit. Safari kann aus dem Canvas kein WebP erzeugen. Farbe kostet wenig und ist nötig, wenn sie Beweisfunktion hat (GoBD Rz. 137).
 - **Beträge** sind ganze Cent. Änderungen an gespeicherten Belegen landen in `history`.
 
 ## Grenzen

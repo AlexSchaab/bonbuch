@@ -5,7 +5,7 @@ const AMOUNT = /(?<![\d.,])-?\d{1,3}(?:(?:[. ]\d{3})+|\d*)\s?[.,]\s?\d{2}(?![\d%
 const DATES = /\b\d{1,2}[.\-/]\s?\d{1,2}[.\-/]\s?(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b/g;
 const MONTHS = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
 
-const STRONG = /zu\s*zahlen|zahlbetrag|gesamt\s*betrag|end\s*betrag|rechnungs\s*betrag|brutto\s*betrag|gesamt\s*summe/i;
+const STRONG = /zu\s*zahlen|zahlbetrag|gesamt\s*betrag|end\s*betrag|rechnungs\s*betrag|brutto\s*betrag|(?:gesamt|end)\s*summe/i;
 const NORMAL = /\bsumme\b|\bgesamt\b|\btotal\b|\bbrutto\b/i;
 const CARD = /\bbetrag\b|girocard|kartenzahlung|\bvisa\b|mastercard|\bec[- ]/i;
 const NOT_TOTAL = /zwischen|netto|rabatt|r[üu]ckgeld|gegeben|punkte|ersparnis|wechselgeld/i;
@@ -84,11 +84,16 @@ function findDate(lines, today) {
 }
 
 function findMerchant(lines) {
-  for (const line of lines.slice(0, 8)) {
-    const s = line.replace(/^[^\p{L}\d]+|[^\p{L}\d.)]+$/gu, '').trim();
+  const head = lines.slice(0, 12);
+  // Eine Zeile mit Rechtsform ist fast sicher der Händler.
+  for (const line of [...head.filter((l) => /\b(?:gmbh|ag|kg|ohg|ug|gbr|e\.\s?k\.)(?!\p{L})/iu.test(l)), ...head]) {
+    const s = line.replace(/^[^\p{L}\d]+|[^\p{L}\d.)]+$/gu, '')
+      .replace(/^[\p{L}\d]\s+(?=[\p{L}\d]{2})|\s+[\p{L}\d]$/gu, '') // einzelne Zeichen vom Papierrand
+      .replace(/[\s&]+$/u, '') // abgeschnittenes „& Co.“
+      .replace(/^O?0(?=\p{Lu}{2})/u, 'O').trim(); // „0BI“ statt „OBI“
     const letters = (s.match(/\p{L}/gu) ?? []).length;
     if (letters < 3 || letters / s.replace(/\s/g, '').length < 0.6) continue;
-    if (/^(rechnung|quittung|beleg|kassenbon|kundenbeleg|datum|tel|www|herzlich|willkommen)/i.test(s)) continue;
+    if (/^(rechnung|quittung|beleg|bon\b|kassenbon|kundenbeleg|datum|tel|www|herzlich|willkommen)/i.test(s)) continue;
     return s.slice(0, 60);
   }
   return '';
