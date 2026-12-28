@@ -9,11 +9,11 @@ npm install
 npm start
 ```
 
-Dann http://localhost:8080 öffnen. `npm install` holt die Texterkennung (tesseract.js 7 mit deutschem Sprachmodell) und kopiert sie nach `app/vendor`. Ohne sie läuft die App auch, die Felder werden dann von Hand ausgefüllt. Tests: `npm test`.
+Dann http://localhost:8765 öffnen. `npm install` holt die Texterkennung (tesseract.js 7 mit deutschem Sprachmodell) und kopiert sie nach `app/vendor`. Ohne sie läuft die App auch, die Felder werden dann von Hand ausgefüllt. Tests: `npm test`.
 
 ## Auf dem Handy
 
-- **Android, alles inklusive Live-Kamera:** Handy per USB verbinden, USB-Debugging einschalten, in Chrome am Mac `chrome://inspect` öffnen, unter „Port forwarding“ 8080 auf `localhost:8080` leiten. Am Handy `http://localhost:8080` öffnen.
+- **Android, alles inklusive Live-Kamera:** Handy per USB verbinden, USB-Debugging einschalten, in Chrome am Mac `chrome://inspect` öffnen, unter „Port forwarding“ 8765 auf `localhost:8765` leiten. Am Handy `http://localhost:8765` öffnen.
 - **iPhone oder Android, schneller Test im WLAN:** `npm run start:lan` und die angezeigte Adresse öffnen. Ohne HTTPS öffnet „Beleg scannen“ die Foto-Aufnahme des Systems. Live-Kamera und Offline-Betrieb gibt es so nicht.
 - **iPhone, dauerhaft installiert:** Der Ordner `app` (nach `npm install`) muss auf einem HTTPS-Webspace liegen. Danach „Zum Home-Bildschirm“.
 

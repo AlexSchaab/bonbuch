@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 
 const root = fileURLToPath(new URL('../app', import.meta.url));
 const lan = process.argv.includes('--lan');
-const port = Number(process.env.PORT ?? 8080);
+const port = Number(process.env.PORT ?? 8765);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json',
