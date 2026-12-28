@@ -94,21 +94,23 @@ function toIso(y, m, d, today) {
   return iso <= today && year >= Number(today.slice(0, 4)) - 11 ? iso : null;
 }
 
-function findDate(lines, today) {
+/** Alle glaubhaften Daten, das wahrscheinlichste zuerst. */
+function findDates(lines, today) {
+  const found = [];
   const sorted = [...lines.filter((l) => /datum|date/i.test(l)), ...lines];
   for (const line of sorted) {
     for (const raw of line.match(DATES) ?? []) {
       const p = raw.replace(/\s/g, '').split(/[.\-/]/).map(Number);
       const iso = raw.includes('-') && p[0] > 31 ? toIso(p[0], p[1], p[2], today) : toIso(p[2], p[1], p[0], today);
-      if (iso) return iso;
+      if (iso) found.push(iso);
     }
     const m = /\b(\d{1,2})\.?\s*(jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*\.?\s*(\d{4})\b/i.exec(line);
     if (m) {
       const iso = toIso(Number(m[3]), MONTHS.indexOf(m[2].toLowerCase()) + 1, Number(m[1]), today);
-      if (iso) return iso;
+      if (iso) found.push(iso);
     }
   }
-  return null;
+  return found;
 }
 
 function findMerchant(lines) {
@@ -201,6 +203,9 @@ export function findKnown(text, receipts, read = '') {
   return known;
 }
 
+/** Je Jahr das erste Datum. Mehr als eines heißt: Das Jahr ist unklar. */
+const onePerYear = (dates) => dates.filter((d, i) => dates.findIndex((x) => x.slice(0, 4) === d.slice(0, 4)) === i);
+
 export function parseReceipt(text, today = new Date().toISOString().slice(0, 10)) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   let { gross, certain, all } = findTotal(lines);
@@ -213,9 +218,11 @@ export function parseReceipt(text, today = new Date().toISOString().slice(0, 10)
   // Auch ohne Nettobetrag prüfbar, wenn nur ein Steuersatz vorkommt.
   const fits = (rate, other) => vat[rate] !== null && vat[other] === null && Math.abs(vat[rate] - (gross * rate) / (100 + rate)) <= 1;
   const checked = gross !== null && (Math.abs(vatSum - gross) <= list.length || fits(19, 7) || fits(7, 19));
+  const dates = findDates(lines, today);
   return {
     merchant: repairMerchant(findMerchant(lines), findBrand(text)),
-    date: findDate(lines, today),
+    date: dates[0] ?? null,
+    dates: onePerYear(dates),
     gross,
     grossCertain: certain || checked,
     vat,
@@ -231,7 +238,7 @@ export function mergeReadings(a, b) {
   const vat = same ? { 19: a.vat[19] ?? b.vat[19], 7: a.vat[7] ?? b.vat[7] } : amounts.vat;
   const named = [a, b].find((r) => LEGAL.test(r.merchant)) ?? [a, b].find((r) => r.merchant) ?? a;
   return {
-    merchant: named.merchant, date: a.date ?? b.date, gross: amounts.gross,
+    merchant: named.merchant, date: a.date ?? b.date, dates: onePerYear([...a.dates, ...b.dates]), gross: amounts.gross,
     grossCertain: amounts.grossCertain, vat, checked: amounts.checked,
   };
 }

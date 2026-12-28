@@ -1,4 +1,5 @@
 import { formatInput, vatTotal } from './format.js';
+import { taxYear } from './year.js';
 import { createZip, readZip } from './zip.js';
 
 // Texte, die mit = + - @ beginnen, würde Excel als Formel ausführen.
@@ -11,11 +12,11 @@ const cell = (v) => {
 const imageName = (r) => `bilder/${r.date}_${r.merchant.replace(/[^\p{L}\d]+/gu, '-').slice(0, 30) || 'Beleg'}_${r.id.slice(0, 8)}.jpg`;
 
 export function toCsv(receipts, imageIds = new Set()) {
-  const head = ['Datum', 'Art', 'Händler/Kunde', 'Kategorie', 'Brutto', 'MwSt 19 %', 'MwSt 7 %', 'Netto', 'Notiz', 'Bild'];
+  const head = ['Datum', 'Art', 'Händler/Kunde', 'Kategorie', 'Brutto', 'MwSt 19 %', 'MwSt 7 %', 'Netto', 'Notiz', 'Bild', 'Steuerjahr'];
   const rows = [...receipts].sort((a, b) => a.date.localeCompare(b.date)).map((r) => [
     r.date.split('-').reverse().join('.'), r.type === 'income' ? 'Einnahme' : 'Ausgabe', cell(r.merchant), cell(r.category),
     formatInput(r.gross), formatInput(r.vat[19]), formatInput(r.vat[7]), formatInput(r.gross - vatTotal(r)),
-    cell(r.note), imageIds.has(r.id) ? cell(imageName(r)) : '',
+    cell(r.note), imageIds.has(r.id) ? cell(imageName(r)) : '', taxYear(r),
   ]);
   return `\ufeff${[head, ...rows].map((r) => r.join(';')).join('\r\n')}\r\n`;
 }

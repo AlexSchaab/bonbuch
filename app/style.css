@@ -7,13 +7,17 @@
   --laser: #ff5a36; --income: #2fa98a; --expense: #d07f45; --warn: #ffc46b; --danger: #ff9d8a;
   --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
   --out: cubic-bezier(.2, .8, .2, 1);
+  --bottom: env(safe-area-inset-bottom, 0px);
 }
+/* iOS lässt der installierten App unten einen Streifen übrig (screen.js). Der hält schon Abstand zum Home-Balken. */
+.short { --bottom: 0px; }
+.short .dock { padding-bottom: .25rem; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--ink); }
 body { margin: 0; color: var(--text); font: 1rem/1.45 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 header, main { max-width: 34rem; margin: auto; padding: 0 1.25rem; }
-main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+main { padding-bottom: calc(8rem + var(--bottom)); }
 header { display: flex; justify-content: space-between; align-items: center; padding-top: calc(.75rem + env(safe-area-inset-top)); padding-bottom: .75rem; }
 .wordmark { margin: 0; font-size: 1.3rem; font-weight: 800; font-stretch: 125%; letter-spacing: -.02em; }
 h2, h3 { margin: 0; line-height: 1.2; text-wrap: balance; }
@@ -105,7 +109,7 @@ td i { display: block; height: 8px; margin-top: .35rem; width: max(3px, calc(var
 .installBar button { flex: 1; }
 
 /* ---------- Leiste unten ---------- */
-.dock { position: fixed; z-index: 2; inset: auto 0 0; display: flex; justify-content: center; align-items: center; gap: .75rem; padding: 2rem 1rem calc(1rem + env(safe-area-inset-bottom)); background: linear-gradient(#14151a00, var(--ink) 55%); pointer-events: none; }
+.dock { position: fixed; z-index: 2; inset: auto 0 0; display: flex; justify-content: center; align-items: center; gap: .75rem; padding: 2rem 1rem max(1rem, calc(var(--bottom) - .5rem)); background: linear-gradient(#14151a00, var(--ink) 55%); pointer-events: none; }
 .dock > * { pointer-events: auto; }
 nav { --tab: 0; position: relative; flex: 0 1 19rem; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; background: var(--high); border-radius: 2rem; }
 nav::before { content: ""; position: absolute; inset: 5px auto 5px 5px; width: calc((100% - 10px) / 3); border-radius: 2rem; background: var(--paper); transform: translateX(calc(var(--tab) * 100%)); transition: transform .4s var(--out); }
@@ -124,7 +128,7 @@ dialog::backdrop { background: #08090cb3; animation: fade .25s; }
 #camera[open] { display: flex; flex-direction: column; }
 #video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
 .cameraHint { position: absolute; inset: calc(1rem + env(safe-area-inset-top)) 0 auto; width: fit-content; margin: auto; padding: .4rem 1rem; border-radius: 2rem; background: #000000a6; font-size: .9375rem; }
-.cameraBar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); }
+.cameraBar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding: 1.25rem 1rem calc(1.25rem + var(--bottom)); }
 .cameraBar button { border: 0; background: none; }
 #shutter { width: 4.75rem; height: 4.75rem; border-radius: 50%; background: var(--laser); border: 4px solid #000; outline: 3px solid #fff; outline-offset: 0; }
 #shutter:focus-visible { outline-width: 6px; }
@@ -132,9 +136,9 @@ dialog::backdrop { background: #08090cb3; animation: fade .25s; }
 /* ---------- Auslesen: Laser steht dort, wo gerade gelesen wird ---------- */
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
 .laser { position: absolute; left: -4%; right: -4%; height: 3px; background: var(--laser); box-shadow: 0 0 24px 5px #ff5a36a6, 0 0 3px #fff; }
-#busy[open] { display: grid; transition: --p .3s linear; grid-template-rows: 1fr auto auto; justify-items: center; gap: .9rem; padding: calc(1.5rem + env(safe-area-inset-top)) 1.5rem calc(2rem + env(safe-area-inset-bottom)); }
+#busy[open] { display: grid; transition: --p .3s linear; grid-template-rows: 1fr auto auto; justify-items: center; gap: .9rem; padding: calc(1.5rem + env(safe-area-inset-top)) 1.5rem calc(2rem + var(--bottom)); }
 .stage { position: relative; min-height: 0; max-width: 100%; display: grid; place-self: center; animation: view .4s var(--out); }
-#scanImage { display: block; max-width: 100%; max-height: calc(100dvh - 11rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: .5rem; }
+#scanImage { display: block; max-width: 100%; max-height: calc(100dvh - 11rem - env(safe-area-inset-top) - var(--bottom)); border-radius: .5rem; }
 .stage::after { content: ""; position: absolute; inset: 0; border-radius: .5rem; background: linear-gradient(#0000 calc(var(--p) * 100%), #000000a6 calc(var(--p) * 100% + 1px)); }
 #scanOutline { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
 #scanOutline polygon { fill: none; stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
@@ -160,6 +164,14 @@ form input, form select { width: 100%; color: var(--text); background: var(--ink
 form input:not([type=radio]), form select { font-size: 1.0625rem; }
 form .amount input { font: 700 2rem/1.2 var(--mono); letter-spacing: -.04em; min-height: 4rem; }
 form input[type=date] { appearance: none; text-align: left; }
+#yearLine { font-size: .9375rem; color: var(--muted); }
+#yearLine b { color: var(--text); font-family: var(--mono); }
+#yearLine:empty { display: none; }
+.ask { margin: 0; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 1rem; min-width: 0; }
+.ask legend { float: left; width: 100%; padding: 0; margin-bottom: .6rem; }
+.ask legend + * { clear: both; }
+.choice { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.choice button { flex: 1; background: var(--high); font-family: var(--mono); }
 #twin { margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid #ffc247; border-radius: 1rem; background: #ffc2471a; }
 #twin p { margin: .25rem 0 0; }
 #twin button { width: 100%; margin-top: .6rem; background: var(--high); }
@@ -189,7 +201,7 @@ form details button, .pair button { background: var(--high); border-color: trans
 summary { padding: .6rem 0; cursor: pointer; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .8125rem/1.5 var(--mono); color: var(--muted); }
 #reportBox > * + * { margin-top: .75rem; }
-.sheetBar { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr; gap: .6rem; margin: 0 -1.25rem; padding: .9rem 1.25rem calc(.9rem + env(safe-area-inset-bottom)); background: var(--raised); border-top: 1px solid var(--line); }
+.sheetBar { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr; gap: .6rem; margin: 0 -1.25rem; padding: .9rem 1.25rem calc(.9rem + var(--bottom)); background: var(--raised); border-top: 1px solid var(--line); }
 .scanned :is([name=gross], [name=merchant], [name=date], [name=vat19], [name=vat7]):not(:placeholder-shown) { animation: read .9s .35s var(--out) backwards; }
 .scanned [name=merchant] { animation-delay: .5s !important; }
 .scanned [name=date] { animation-delay: .65s !important; }
@@ -197,7 +209,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .8125rem/1.5 var(--m
 .scanned :is([name=gross], [name=merchant], [name=date]):invalid { border-color: var(--warn); animation: none; }
 @keyframes read { 0% { clip-path: inset(0 100% 0 0); border-color: var(--laser); box-shadow: 0 0 18px #ff5a3680; } 60% { clip-path: inset(-20px); border-color: var(--laser); box-shadow: 0 0 18px #ff5a3680; } }
 
-#message { inset: auto 1rem calc(7rem + env(safe-area-inset-bottom)); margin: auto; width: fit-content; max-width: 26rem; border: 0; border-radius: 1.5rem; padding: .7rem 1.2rem; background: var(--paper); color: var(--on-paper); font-weight: 550; }
+#message { inset: auto 1rem calc(7rem + var(--bottom)); margin: auto; width: fit-content; max-width: 26rem; border: 0; border-radius: 1.5rem; padding: .7rem 1.2rem; background: var(--paper); color: var(--on-paper); font-weight: 550; }
 #message:popover-open { animation: view .3s var(--out); }
 
 /* ---------- Start: Laser liest den Strichcode, daraus wird der Name ---------- */
@@ -226,3 +238,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .8125rem/1.5 var(--m
   #splash { display: none; }
   *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }
 }
+.insetProbe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }

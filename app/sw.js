@@ -2,7 +2,7 @@
 const CACHE = 'buchhaltung-lokal';
 const VENDOR = 'buchhaltung-vendor-7'; // Texterkennung, bleibt über Versionen hinweg liegen
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  ...['main', 'db', 'camera', 'duplicate', 'export', 'format', 'image', 'install', 'ocr', 'parse', 'report', 'splash', 'update', 'version', 'zip'].map((n) => `js/${n}.js`)];
+  ...['main', 'db', 'camera', 'duplicate', 'export', 'format', 'image', 'install', 'ocr', 'parse', 'report', 'screen', 'splash', 'update', 'version', 'year', 'zip'].map((n) => `js/${n}.js`)];
 
 /** Frisch vom Server. Der Browser darf die Antwort nicht selbst aufheben, sonst mischt er nach einem Update alte Dateien unter. */
 async function fresh(url) {

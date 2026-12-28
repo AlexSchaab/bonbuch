@@ -10,7 +10,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- Nicht black-translucent: Damit endet die installierte App auf dem iPhone zu weit oben (WebKit-Fehler 313800). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="stylesheet" href="style.css">
   <script src="js/splash.js"></script>
   <script type="module" src="js/main.js"></script>
@@ -99,6 +100,7 @@
       <div class="panel" id="about">
         <h3 id="version"></h3>
         <p id="versionDate"></p>
+        <p id="screenInfo" class="small"></p>
       </div>
     </section>
   </main>
@@ -158,6 +160,20 @@
       <label class="amount">Betrag brutto in € <input name="gross" inputmode="decimal" required autocomplete="off" placeholder="0,00"></label>
       <label>Händler oder Kunde <input name="merchant" required maxlength="80" autocomplete="off"></label>
       <label>Zahlungsdatum <input name="date" type="date" required></label>
+      <div id="dateAsk" class="ask" hidden>
+        <p id="dateAskText"></p>
+        <div id="dateChoice" class="choice"></div>
+      </div>
+      <p id="paidAsk" class="ask" hidden></p>
+      <fieldset id="recurringAsk" class="ask" hidden>
+        <legend id="recurringText"></legend>
+        <div class="segment">
+          <label><input type="radio" name="recurring" value="no" checked><span>Nein</span></label>
+          <label><input type="radio" name="recurring" value="yes"><span>Ja</span></label>
+        </div>
+        <p class="small">Miete oder Versicherung zum Beispiel zählen für das Jahr, für das sie sind, wenn sie auch zwischen dem 22.12. und 10.1. fällig waren. Alles andere zählt am Tag der Zahlung.</p>
+      </fieldset>
+      <p id="yearLine" role="status"></p>
       <div class="pair">
         <label>MwSt 19 % <input name="vat19" inputmode="decimal" autocomplete="off"></label>
         <button id="extract19" type="button">Berechnen</button>

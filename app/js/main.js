@@ -8,7 +8,9 @@ import { readAgain, recognize } from './ocr.js';
 import { findKnown, mergeReadings, parseAmount, parseReceipt, wasEdited } from './parse.js';
 import { buildReport, shareReport } from './report.js';
 import { watchUpdates } from './update.js';
+import { watchScreen } from './screen.js';
 import { describe } from './version.js';
+import { isPaidNow, maybePaidLater, otherYear, taxYear } from './year.js';
 import { offerInstall } from './install.js';
 
 const CATEGORIES = {
@@ -49,9 +51,9 @@ const guarded = (fn) => async (...args) => {
 
 async function refresh(freshId) {
   receipts = (await db.allReceipts()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-  const years = [...new Set([today().slice(0, 4), year, ...receipts.map((r) => r.date.slice(0, 4))])].sort().reverse();
+  const years = [...new Set([today().slice(0, 4), String(today().slice(0, 4) - 1), year, ...receipts.map(taxYear)])].sort().reverse();
   $('year').replaceChildren(...years.map((y) => el('option', { value: y, textContent: y, selected: y === year })));
-  const shown = receipts.filter((r) => r.date.startsWith(year));
+  const shown = receipts.filter((r) => taxYear(r) === year);
   renderList(shown, freshId);
   renderSummary(shown);
   await renderStorage();
@@ -81,7 +83,7 @@ function countTo(node, cents) {
 
 const sum = (list, f = (r) => r.gross) => list.reduce((s, r) => s + f(r), 0);
 const groupBy = (list, key) => list.reduce((m, r) => m.set(key(r), [...(m.get(key(r)) ?? []), r]), new Map());
-const monthName = (iso) => new Date(`${iso.slice(0, 7)}-01T12:00`).toLocaleDateString('de-DE', { month: 'long' });
+const monthName = (iso) => new Date(`${iso.slice(0, 7)}-01T12:00`).toLocaleDateString('de-DE', iso.startsWith(year) ? { month: 'long' } : { month: 'long', year: 'numeric' });
 
 function renderList(shown, freshId) {
   $('empty').hidden = shown.length > 0;
@@ -160,6 +162,9 @@ function openEditor(entry) {
   fillCategories(r.type, r.category);
   f.merchant.value = r.merchant;
   f.date.value = r.date ?? '';
+  f.date.max = today();
+  f.elements.recurring.value = r.taxYear ? 'yes' : 'no';
+  showYear();
   f.gross.value = formatInput(r.gross);
   f.vat19.value = formatInput(r.vat[19]);
   f.vat7.value = formatInput(r.vat[7]);
@@ -197,7 +202,7 @@ function showNet() {
   $('net').textContent = gross === null ? '' : `Netto: ${formatEuro(gross - vat)}`;
 }
 
-const LABELS = { merchant: 'Händler', date: 'Datum', gross: 'Betrag', vat: 'MwSt', type: 'Art', category: 'Kategorie', note: 'Notiz' };
+const LABELS = { merchant: 'Händler', date: 'Datum', gross: 'Betrag', vat: 'MwSt', type: 'Art', category: 'Kategorie', note: 'Notiz', taxYear: 'Steuerjahr' };
 const show = (field, v) => {
   if (field === 'date') return v ? formatDate(v) : 'leer';
   if (field === 'gross') return v === null ? 'leer' : formatEuro(v);
@@ -211,8 +216,40 @@ function readFields() {
   return {
     type: f.elements.type.value, category: f.category.value, merchant: f.merchant.value.trim(), date: f.date.value,
     gross: parseAmount(f.gross.value), vat: { 19: parseAmount(f.vat19.value), 7: parseAmount(f.vat7.value) }, note: f.note.value.trim(),
+    taxYear: f.elements.recurring.value === 'yes' ? otherYear(f.date.value) : null,
   };
 }
+/** Zeigt das Steuerjahr und fragt nach, wenn es sich nicht eindeutig aus dem Beleg ergibt. */
+function showYear() {
+  const f = $('form');
+  const { receipt: r, isNew } = current;
+  const date = f.date.value;
+  const other = otherYear(date);
+  $('recurringAsk').hidden = !other;
+  if (!other) f.elements.recurring.value = 'no';
+  $('recurringText').textContent = `Ist das eine regelmäßige Zahlung für ${other}?`;
+
+  const dates = (isNew && !current.dateChosen && r.scan?.erkannt.dates) || [];
+  $('dateAsk').hidden = dates.length < 2;
+  $('dateAskText').textContent = 'Auf dem Beleg stehen Daten aus verschiedenen Jahren. Wann hast du bezahlt?';
+  $('dateChoice').replaceChildren(...dates.map((d) => {
+    const button = el('button', { type: 'button', textContent: formatDate(d) });
+    button.onclick = () => { f.date.value = d; dateChanged(); };
+    return button;
+  }));
+  $('paidAsk').hidden = !(isNew && !current.dateChosen && dates.length < 2 && r.scan && maybePaidLater(r.text, date));
+  $('paidAsk').textContent = `Die Rechnung ist vom ${date && formatDate(date)}. Hast du sie an einem anderen Tag bezahlt? Dann ändere das Zahlungsdatum, denn danach richtet sich das Steuerjahr.`;
+
+  const counts = date && taxYear({ ...readFields() });
+  $('yearLine').replaceChildren(...(date ? ['Zählt zum Steuerjahr ', el('b', { textContent: counts })] : []));
+}
+function dateChanged() {
+  current.dateChosen = true;
+  $('form').elements.recurring.value = 'no';
+  showYear();
+  guarded(showTwin)();
+}
+
 /** Felder, die seit dem Öffnen von Hand geändert wurden. */
 const editedNow = (entry) => Object.entries(readFields()).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(entry.opened[k])).map(([k]) => k);
 
@@ -247,6 +284,8 @@ async function updateTwin() {
   const fresh = readFields();
   const fields = chosen().filter((f) => f !== 'image');
   const receipt = { ...old, ...Object.fromEntries(fields.map((f) => [f, fresh[f]])) };
+  if (fields.includes('date') && !fields.includes('taxYear')) receipt.taxYear = null;
+  if (receipt.date > today()) return message('Das Datum liegt in der Zukunft.');
   if (receipt.gross < (receipt.vat[19] ?? 0) + (receipt.vat[7] ?? 0)) return message('Die Mehrwertsteuer ist höher als der Betrag. Bitte Auswahl prüfen.');
   const byHand = editedNow(current);
   receipt.edited = [...Object.keys(LABELS).filter((f) => !fields.includes(f) && wasEdited(old, f)), ...fields.filter((f) => byHand.includes(f))];
@@ -260,12 +299,13 @@ async function updateTwin() {
 }
 
 async function closeSaved(receipt, text) {
-  year = receipt.date.slice(0, 4);
+  const moved = taxYear(receipt) !== year;
+  year = taxYear(receipt);
   $('editor').close();
   showView('listView');
   await refresh(receipt.id);
   document.querySelector('.fresh')?.scrollIntoView({ block: 'center' });
-  message(text);
+  message(moved ? `${text} Du siehst jetzt das Jahr ${year}.` : text);
 }
 
 /** Erkennt, wenn der neue Beleg schon gespeichert ist, und bietet an, den alten zu verbessern. */
@@ -332,7 +372,7 @@ async function saveEditor() {
   if (current.isNew) receipt.createdAt = now;
   else {
     // Frühere Werte bleiben erhalten, damit Änderungen nachvollziehbar sind.
-    const before = Object.fromEntries(Object.keys(fields).filter((k) => JSON.stringify(old[k]) !== JSON.stringify(fields[k])).map((k) => [k, old[k]]));
+    const before = Object.fromEntries(Object.keys(fields).filter((k) => JSON.stringify(old[k] ?? null) !== JSON.stringify(fields[k])).map((k) => [k, old[k] ?? null]));
     if (Object.keys(before).length) receipt.history = [...old.history, { changedAt: now, before }];
   }
   await db.saveReceipt(receipt, current.isNew ? current.image : null);
@@ -342,7 +382,7 @@ async function saveEditor() {
 
 const emptyReceipt = () => ({
   id: newId(), type: 'expense', category: 'Sonstiges', merchant: '', date: today(),
-  gross: null, vat: { 19: null, 7: null }, note: '', text: '', imageHash: null, history: [],
+  gross: null, vat: { 19: null, 7: null }, note: '', taxYear: null, text: '', imageHash: null, history: [],
 });
 
 // ---------- Scannen ----------
@@ -421,7 +461,9 @@ async function processImage(bitmap) {
     const blob = await archiveImage(bitmap, $('quality').value, box, turn);
     receipt.imageHash = await sha256(blob);
     openEditor({ receipt, image: { id: receipt.id, blob }, isNew: true, original });
-    $('hint').textContent = hint;
+    // Die Fragen stehen weiter unten beim Datum, deshalb schon hier darauf hinweisen.
+    const unclear = !$('dateAsk').hidden || !$('paidAsk').hidden || (!$('recurringAsk').hidden && !isPaidNow(receipt.text));
+    $('hint').textContent = unclear ? `${hint} Das Steuerjahr ist nicht eindeutig: Sieh dir unten die Frage beim Zahlungsdatum an.` : hint;
   } finally {
     bitmap.close();
     $('busy').close();
@@ -459,7 +501,8 @@ for (const input of [$('photo'), $('file')]) {
 }
 $('pick').onclick = () => $('file').click();
 $('cameraPhoto').onclick = () => { closeCamera(); $('photo').click(); };
-$('manual').onclick = () => openEditor({ receipt: emptyReceipt(), image: null, isNew: true });
+// Wer gerade ein altes Jahr ansieht, trägt meist einen alten Beleg nach: kein Datum von heute vorgeben.
+$('manual').onclick = () => openEditor({ receipt: { ...emptyReceipt(), date: year === today().slice(0, 4) ? today() : null }, image: null, isNew: true });
 
 const submit = guarded(() => (current.mode === 'update' ? updateTwin() : saveEditor()));
 $('form').onsubmit = (e) => { e.preventDefault(); submit(); };
@@ -467,6 +510,8 @@ $('twinOther').onclick = guarded(() => (current.mode === 'update' ? saveEditor()
 $('twinChanges').onchange = (e) => { current.choice[e.target.dataset.field] = e.target.checked; checkChoice(); };
 $('form').oninput = (e) => {
   if ($('twinChanges').contains(e.target)) return;
+  if (e.target.name === 'date') { current.dateChosen = true; $('form').elements.recurring.value = 'no'; }
+  showYear();
   e.target.setCustomValidity?.(''); $('form').vat19.setCustomValidity(''); showNet(); guarded(showTwin)();
 };
 for (const radio of $('form').elements.type) radio.onchange = () => fillCategories(radio.value);
@@ -507,7 +552,7 @@ const download = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 $('exportYear').onclick = guarded(async () => {
-  const shown = receipts.filter((r) => r.date.startsWith(year));
+  const shown = receipts.filter((r) => taxYear(r) === year);
   download(await toZip(shown, await db.allImages()), `belege-${year}.zip`);
 });
 $('backup').onclick = guarded(async () => download(await toZip(receipts, await db.allImages()), `sicherung-${today()}.zip`));
@@ -545,6 +590,8 @@ const version = describe();
 $('version').textContent = `Version ${version.number}`;
 $('versionShort').textContent = version.number;
 $('versionDate').textContent = `${version.date ? `Vom ${version.date}. ` : ''}Neue Versionen lädt die App von selbst.`;
+
+watchScreen((text) => { $('screenInfo').textContent = text; });
 
 const APP_URL = 'https://alexschaab.github.io/bonbuch/';
 $('shareLink').onclick = guarded(async () => {

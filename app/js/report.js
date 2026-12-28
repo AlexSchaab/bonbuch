@@ -8,6 +8,7 @@ export function buildReport({ receipt, corrected, photo, photoIsOriginal, note =
   const details = {
     app: VERSION,
     geraet: navigator.userAgent,
+    anzeige: `${globalThis.innerWidth} × ${globalThis.innerHeight} von ${globalThis.screen?.height}`,
     foto: photo ? (photoIsOriginal ? 'volle Aufnahme' : 'verkleinertes Archivbild') : 'keins',
     aufnahme: receipt.scan ?? null,
     richtig: corrected,

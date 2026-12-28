@@ -51,7 +51,7 @@ export function findDuplicate(receipt, receipts) {
   return matches.sort((a, b) => rank(b) - rank(a))[0] ?? null;
 }
 
-const filled = (field, v) => (field === 'vat' ? v[19] !== null || v[7] !== null : v !== null && v !== '');
+const filled = (field, v) => (field === 'vat' ? v[19] !== null || v[7] !== null : (v ?? '') !== '');
 
 /**
  * Was der neue Scan am gespeicherten Beleg ändern würde. take: Vorschlag, den die Person noch ändern kann.
@@ -65,7 +65,7 @@ export function compareReceipts(old, fresh, edited = []) {
     vat: () => checked(fresh) && !checked(old),
     date: () => false,
   };
-  const fields = ['merchant', 'date', 'gross', 'vat', ...['type', 'category', 'note'].filter((f) => edited.includes(f))];
+  const fields = ['merchant', 'date', 'gross', 'vat', ...['type', 'category', 'note', 'taxYear'].filter((f) => edited.includes(f))];
   return fields
     .filter((f) => filled(f, fresh[f]) && JSON.stringify(old[f]) !== JSON.stringify(fresh[f]))
     .map((field) => {

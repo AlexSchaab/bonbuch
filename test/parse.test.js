@@ -66,7 +66,7 @@ check('nur ein Steuersatz gelesen: Gesamtbetrag bleibt', 'Laden\nSUMME 30,69\nA 
 test('Zwei Lesungen ergänzen sich', () => {
   const a = parseReceipt('Laden GmbH\nSUMME 11,90\n01.02.2026', T);
   const b = parseReceipt('Ladn\nSUMME 11,90\n19 % MwSt 10,00 1,90', T);
-  assert.deepEqual(mergeReadings(a, b), { merchant: 'Laden GmbH', date: '2026-02-01', gross: 1190, grossCertain: true, vat: { 19: 190, 7: null }, checked: true });
+  assert.deepEqual(mergeReadings(a, b), { merchant: 'Laden GmbH', date: '2026-02-01', dates: ['2026-02-01'], gross: 1190, grossCertain: true, vat: { 19: 190, 7: null }, checked: true });
 });
 test('Umsatzsteuer-ID nur mit richtiger Prüfziffer', () => {
   assert.deepEqual(findVatIds('USt-IdNr.: DE 136695976, DE136695977'), ['136695976']);
@@ -79,3 +79,4 @@ test('Bekannter Händler wird übernommen, die eigene ID auf fremden Rechnungen 
 });
 check('verlesene zweite Summenzeile wird durch die Steuer überstimmt', 'Laden\nSUMME 119,00\nSUMME 719,00\n19 % MwSt 100,00 19,00', { gross: 11900, checked: true });
 check('Steuer in eigener Zeile bestätigt den Betrag', 'Druckerei\nNetto 100,00\nzzgl. 19% MwSt 19,00\nGesamtbetrag 119,00', { gross: 11900, checked: true });
+check('Daten aus zwei Jahren werden beide gemeldet', 'Versicherung\nDatum 03.01.2026\nZeitraum 01.12.2025 bis 31.12.2025\nSUMME 5,00', { date: '2026-01-03', dates: ['2026-01-03', '2025-12-01'] });

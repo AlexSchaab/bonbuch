@@ -10,7 +10,7 @@ const receipt = { id: 'abcdef0123456789', type: 'expense', merchant: '=Böse; "M
 const blob = new Blob([Uint8Array.of(1, 2, 3)], { type: 'image/jpeg' });
 
 test('CSV: Beträge, Anführungszeichen, keine Excel-Formel', () => {
-  assert.match(toCsv([receipt]), /01\.03\.2026;Ausgabe;"'=Böse; ""Müller""";Software;11,90;1,90;;10,00;;/);
+  assert.match(toCsv([receipt]), /01\.03\.2026;Ausgabe;"'=Böse; ""Müller""";Software;11,90;1,90;;10,00;;;2026/);
 });
 test('Sicherung lässt sich vollständig wieder einlesen', async () => {
   const [entry] = fromZip(await (await toZip([receipt], [{ id: receipt.id, blob }])).arrayBuffer());
