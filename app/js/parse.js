@@ -26,7 +26,7 @@ function amountsIn(line) {
 
 function findTotal(lines) {
   const everywhere = lines.flatMap(amountsIn);
-  // „116 55“ statt „116,55“: zählt nur, wenn derselbe Betrag noch einmal sauber im Text steht.
+  // „119 00“ statt „119,00“: zählt nur, wenn derselbe Betrag noch einmal sauber im Text steht.
   const withoutComma = (line) => {
     const m = /(?<![\d.,])(\d{1,5}) (\d{2})$/.exec(line.trim());
     const cents = m ? Number(m[1]) * 100 + Number(m[2]) : null;
